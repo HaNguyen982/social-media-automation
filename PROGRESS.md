@@ -173,6 +173,7 @@ T06-03 được triển khai và kiểm thử bằng provider stub loopback: upl
 - `1322947` — Buffer video adapter, provider stub, SIMULATION gate, UI và tài liệu. Push thành công; Backend regression 31/31, Nest build/lint, Frontend lint/TypeScript và Compose validation PASS.
 - `39bb876` — Ghi kết quả video stub và cập nhật acceptance/checkpoint status. Push thành công.
 - `236b0ac` — WF04 eligible scheduled-publish E2E: fixture đủ gate chỉ ghi SIMULATION một lần, giữ content APPROVED và không gọi provider. Push thành công.
+- `6053db9` — Ghi checkpoint WF04 E2E vào progress. Push thành công.
 - Các test trên đều chạy bằng dịch vụ/credential/provider fixture cô lập; không có live publish, n8n runtime mutation hoặc MongoDB production write.
 - Worktree giữ `scripts/test_mvp_n8n.py` chưa theo dõi riêng vì WF02 E2E BLOCKED tại dòng 249; file không nằm trong các checkpoint video. Không có thay đổi nguồn nào khác bị stage cùng milestone.
 
