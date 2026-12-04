@@ -10,6 +10,12 @@ Người vận hành xác nhận GET có xác thực trả HTTP 200. WF01 `kiuN7
 
 Authenticated preflight tiếp theo đã PASS theo báo cáo của người vận hành. File candidate đã được kiểm tra độc lập về quyền, hash, schema và khả năng đi từ webhook tới log. **Cổng đang mở để xét phê duyệt là ghi draft WF03 bằng helper có xác nhận.** Các lệnh rebuild và thay đổi activation trong phần lịch sử bên dưới không thuộc thao tác này. Sau PUT phải GET, so revision/payload và xác nhận `activeVersionId=null`. Giữ snapshot rollback tại host để đối chiếu nếu PUT timeout hoặc kết quả khác kỳ vọng. [Lệnh guarded draft update](PHASE_03_1_WORKFLOW_SYNC.md#candidate-và-guarded-draft-update)
 
+## Bằng chứng triển khai Backend/Frontend do người vận hành xác nhận
+
+Người vận hành xác nhận image Backend và Frontend đã được build/cập nhật; Backend container ở trạng thái Healthy; Frontend phục vụ tại `127.0.0.1:13000`; Health API Backend HTTP 200; Contents API HTTP 200 với 16 bài. Các response có `publishingEligibility` và `contentRevision`; UI hiển thị đủ 16 bài, tách riêng AI assessment, editorial approval và medical verification. WF03 Dynamic vẫn unpublished; pending n8n executions bằng 0 trước deployment. Đây là bằng chứng người vận hành báo cáo, không phải phép đo Docker/API độc lập của phiên hiện tại. WF02 form, lịch runtime, provider thật và kết quả đăng không được suy ra từ các kiểm tra này.
+
+Rollback được người vận hành báo cáo sẵn sàng: tag Backend/Frontend `pre-phase03`, MongoDB archive và n8n SQLite backup; SQLite integrity OK, backup chứa 5 workflow và 5 credentials. Chưa thực hiện rollback hoặc restore trong checkpoint này.
+
 ## Kiểm tra trước triển khai
 
 | Kiểm tra | Kết quả |

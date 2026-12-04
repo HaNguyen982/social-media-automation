@@ -149,7 +149,7 @@ Kiểm kê source: Phase 04–08 triển khai; unit/integration API, render vide
 
 Kiểm thử tiếp tục độc lập WF02: Backend Jest 4 suite, 30/30 PASS khi bật `PHASE031_TEST_WF03_FIXTURE`; lượt đầu không bật biến đó cho 29 PASS/1 SKIP đã được thay thế. Nest build PASS; oxlint exit 0 với 3 warning fixture/comparator. Frontend ESLint và `tsc --noEmit` PASS. Next production build trong `/tmp`, smoke qua HTTP stub PASS; Chrome xác nhận Calendar lưu/reload và Knowledge lọc `kind=DISEASE` + `tradition=WESTERN`, chỉ hiển thị fixture khớp. Thay đổi bộ lọc Knowledge có kiểm thử Jest API và browser fixture.
 
-Kiểm kê phạm vi hiện tại: Phase 03–08 source implementation có sẵn; runtime/deployment acceptance còn phần chưa đạt. Trong Phase 09, WF01, WF03 và WF04 fixture độc lập PASS; WF02 form BLOCKED. WF04 end-to-end fixture tạo một draft duy nhất và giữ medical blocker trên lịch PUBLISH. Eligible scheduled publishing và runtime workflow chưa xác minh. Reviewer y khoa production chưa được provision; draft WF03 runtime chưa cập nhật; Docker image deployment chưa build/recreate trong checkpoint; VPS/HTTPS và Facebook/Buffer live chưa chạy. Dữ liệu nội dung đang phục vụ không bị sửa.
+Kiểm kê phạm vi hiện tại: Phase 03–08 source implementation có sẵn; runtime/deployment acceptance còn phần chưa đạt. Trong Phase 09, WF01, WF03 và WF04 fixture độc lập PASS; WF02 form BLOCKED. WF04 end-to-end fixture tạo một draft duy nhất, giữ medical blocker và mô phỏng lịch đủ gate không gọi provider. Người vận hành xác nhận Backend/Frontend images đã rebuild, Backend Healthy, Health/Contents HTTP 200, 16 nội dung có field eligibility/revision; bằng chứng chưa được độc lập kiểm tra lại trong phiên này. Reviewer y khoa production chưa được provision; draft WF03 runtime chưa cập nhật; VPS/HTTPS và Facebook/Buffer live chưa chạy. Dữ liệu nội dung đang phục vụ không bị sửa.
 
 WF01 Phase 05 đã được chạy targeted riêng bằng `scripts/test_wf01_knowledge_n8n.py`: n8n 2.46.7 fixture + Ollama stub + Backend/MongoDB tạm PASS. Bài giữ `sourceUrls` và `knowledgeRefs.revision` từ knowledge đã đối chiếu, lấy topic từ request (bỏ topic/URL do model tạo), trạng thái `PENDING_REVIEW`, AI `NEEDS_REVIEW`. WF02 không được load trong ca này. WF04 trigger-only PASS; đã tiếp tục PASS đầy đủ chuỗi job đã lưu → WF04 → Backend → WF01/MongoDB như ghi bên dưới.
 
@@ -174,6 +174,7 @@ T06-03 được triển khai và kiểm thử bằng provider stub loopback: upl
 - `39bb876` — Ghi kết quả video stub và cập nhật acceptance/checkpoint status. Push thành công.
 - `236b0ac` — WF04 eligible scheduled-publish E2E: fixture đủ gate chỉ ghi SIMULATION một lần, giữ content APPROVED và không gọi provider. Push thành công.
 - `6053db9` — Ghi checkpoint WF04 E2E vào progress. Push thành công.
+- `99dec83` — Ghi eligible schedule E2E progress checkpoint. Push thành công.
 - Các test trên đều chạy bằng dịch vụ/credential/provider fixture cô lập; không có live publish, n8n runtime mutation hoặc MongoDB production write.
 - Worktree giữ `scripts/test_mvp_n8n.py` chưa theo dõi riêng vì WF02 E2E BLOCKED tại dòng 249; file không nằm trong các checkpoint video. Không có thay đổi nguồn nào khác bị stage cùng milestone.
 
