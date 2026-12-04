@@ -155,7 +155,7 @@ WF01 Phase 05 đã được chạy targeted riêng bằng `scripts/test_wf01_kno
 
 WF04 schedule E2E PASS: `scripts/test_wf04_schedule_e2e.py` chạy n8n fixture → Backend/MongoDB tạm → WF01/Ollama stub. Lịch GENERATE được dispatch một lần và sinh đúng một `PENDING_REVIEW`; lịch PUBLISH cho bài editorial-approved nhưng AI `NEEDS_REVIEW` bị `BLOCKED`. Lịch PUBLISH đủ eligibility trong fixture dùng identity synthetic riêng cho test-only authorization plumbing, ghi đúng một log SIMULATION sau nhiều tick, content vẫn APPROVED, IDs/ngày đăng rỗng, không cấu hình/call provider. Identity này không chứng minh năng lực chuyên môn và không được dùng production. E2E live và runtime WF04 còn NOT RUN.
 
-Mốc tiếp theo: hoàn tất audit source/diff và tiến tới các cổng deployment/runtime còn cần quyền. Giữ script E2E WF02 đang BLOCKED riêng cho lần cuối.
+Tiến độ source tiếp tục dưới checkpoint hiện tại; cổng workflow/runtime có yêu cầu credential hoặc quyền riêng được ghi ở cuối file. Giữ script E2E WF02 đang BLOCKED riêng cho final integration.
 
 ### Phase 06 — Tích hợp video Buffer qua adapter
 
@@ -175,7 +175,18 @@ T06-03 được triển khai và kiểm thử bằng provider stub loopback: upl
 - `236b0ac` — WF04 eligible scheduled-publish E2E: fixture đủ gate chỉ ghi SIMULATION một lần, giữ content APPROVED và không gọi provider. Push thành công.
 - `6053db9` — Ghi checkpoint WF04 E2E vào progress. Push thành công.
 - `99dec83` — Ghi eligible schedule E2E progress checkpoint. Push thành công.
+- `7cf269c` — Tách bằng chứng deployment do người vận hành xác nhận khỏi runtime verification độc lập. Push thành công.
 - Các test trên đều chạy bằng dịch vụ/credential/provider fixture cô lập; không có live publish, n8n runtime mutation hoặc MongoDB production write.
 - Worktree giữ `scripts/test_mvp_n8n.py` chưa theo dõi riêng vì WF02 E2E BLOCKED tại dòng 249; file không nằm trong các checkpoint video. Không có thay đổi nguồn nào khác bị stage cùng milestone.
 
 Backend bind-host diff sau đó đã được kiểm chứng qua WF01/WF04 n8n fixture: NestJS khởi động với `HOST=127.0.0.1`, readiness/API đều truy cập được qua loopback. `npm run build` cũng PASS. Chỉ `scripts/test_mvp_n8n.py` chứa workflow E2E chưa commit ở worktree hiện tại.
+
+### Checkpoint hiện tại — 04/12/2026
+
+- Phase 06 Buffer video adapter: source, UI, Compose variable mapping và T06-03 provider-stub coverage đã push tại `1322947`; backend regression 31/31, build/lint, Frontend lint/TypeScript và Compose syntax PASS. Không gọi Buffer/Facebook thật.
+- Phase 04 scheduled publish: `scripts/test_wf04_schedule_e2e.py` targeted PASS sau nhiều tick: GENERATE một draft; medical blocker ngăn bài chưa đủ gate; bài fixture đủ gate chỉ nhận một log SIMULATION, giữ content APPROVED và không gọi provider. Synthetic reviewer chỉ là fixture, không phải người có chuyên môn.
+- Runtime deploy Backend/Frontend có bằng chứng người vận hành xác nhận tại [deployment record](docs/PHASE_03_1_DEPLOYMENT.md#bằng-chứng-triển-khai-backendfrontend-do-người-vận-hành-xác-nhận); chưa kiểm tra Docker daemon/image/volume độc lập trong checkpoint này.
+- WF02 E2E vẫn **BLOCKED** đúng tại `scripts/test_mvp_n8n.py:249`: GET `formWaitingUrl` không phản hồi trong timeout 15 giây. Không đọc n8n internals hoặc chạy lại test theo chỉ thị; approval/rejection E2E chưa PASS.
+- Git: `7cf269c` đã push lên `origin/codex/mvp-development`; worktree giữ nguyên script `scripts/test_mvp_n8n.py` chưa theo dõi, không đưa vào commit.
+- Cổng còn cần người vận hành: nhập n8n key qua terminal cho guarded WF03 draft update và xác nhận riêng thao tác PUT; cấp reviewer y khoa có thẩm quyền nếu cần xác minh thật; cho phép inventory/rebuild Backend/Frontend khi cần; cung cấp VPS/domain và Buffer/Facebook channel/scope test nếu muốn nghiệm thu ngoài fixture. Không gửi secret trong hội thoại.
+- Tiếp tục ở final integration sau khi các đầu vào này có; tại đó quay lại WF02 với test/trace riêng mà không bỏ auth hoặc human-review gate.
