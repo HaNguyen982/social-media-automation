@@ -112,3 +112,9 @@ Nhánh `codex/mvp-development` tạo từ `50761d3`, trùng ref `origin/main` kh
 Checkpoint nền Phase 03 `14b3782` đã push và đối chiếu ref trên GitHub. Phase 04 thêm collection lịch, API đặt/hủy/đọc lịch, Calendar với giờ Việt Nam và export WF04 tick mỗi phút. Tick claim nguyên tử. Lịch xuất bản kiểm lại fingerprint và eligibility trên Backend rồi ghi log SIMULATION. Lịch tạo chỉ ghi đã chuyển yêu cầu khi WF01 tiếp nhận. Job có kết quả chưa rõ giữ trạng thái để đối chiếu.
 
 Jest với MongoDB tạm và webhook stub PASS 25/25. Build NestJS, TypeScript và lint Next.js PASS. WF04 chưa nhập hoặc chạy ở runtime. Bước giao nhận là cấu hình `N8N_WF01_WEBHOOK_URL` cho Backend và bind HTTP Header Auth của WF04 trong hệ đích khi được duyệt. Tiếp tục Phase 05 với API tri thức và provenance WF01.
+
+### Phase 05 — Kho tri thức và truy xuất nguồn
+
+Checkpoint Phase 04 `7c7b579` đã push và đối chiếu ref GitHub. Kho tri thức hỗ trợ CRUD, tìm kiếm, hai nhóm Đông/Tây y, loại bệnh/biện pháp chăm sóc và đối chiếu nguồn theo revision. Generator và export WF01 Phase 05 lấy context đã đối chiếu. Backend kiểm lại revision khi lưu bài, giữ nguồn từ DB và fingerprint gắn provenance. [Nguồn mẫu và quy trình WF01](docs/PHASE_05_KNOWLEDGE.md)
+
+Jest/MongoDB tạm PASS 26/26, gồm quyền truy cập, URL HTTPS, nguồn gốc bài và revision cũ bị chặn. Nest build, Next.js TypeScript và lint PASS. Chờ chạy WF01 Phase 05 với Ollama/stub trên engine cô lập. Bước kế tiếp là render video và kiểm soát review file media.

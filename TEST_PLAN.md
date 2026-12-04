@@ -120,3 +120,7 @@ Kết quả có phạm vi validation cục bộ, mock HTTP và graph fixture. PU
 | T04-03 | Webhook WF01 nhận topic một lần, job báo đã chuyển yêu cầu | Jest với webhook stub PASS |
 
 Kiểm thử tick n8n và giao nhận webhook ở runtime phụ thuộc nhập WF04 với credential hệ đích. Trạng thái NOT RUN.
+
+## Kiểm thử tri thức Phase 05
+
+T05-01 Jest/MongoDB cô lập PASS. API yêu cầu key, chỉ lưu URL HTTPS, chỉ cấp context đã đối chiếu. URL lưu cùng bài đến từ DB, và sửa mục làm mất quyền dùng revision cũ. Ca tạo qua n8n Phase 05 và Ollama/stub đang NOT RUN.

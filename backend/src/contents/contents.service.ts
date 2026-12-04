@@ -9,6 +9,7 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { randomUUID } from 'node:crypto';
 import { isValidObjectId, Model, QueryFilter, Types } from 'mongoose';
+import { KnowledgeService } from '../knowledge/knowledge.module';
 import {
   Content,
   ContentDocument,
@@ -39,6 +40,7 @@ export class ContentsService {
   constructor(
     @InjectModel(Content.name)
     private readonly contentModel: Model<ContentDocument>,
+    private readonly knowledge: KnowledgeService,
   ) {}
 
   // 1. Tạo nội dung mới
@@ -46,11 +48,17 @@ export class ContentsService {
     if (dto.status && dto.status !== ContentStatus.PENDING_REVIEW && dto.status !== ContentStatus.REJECTED) {
       throw new BadRequestException('Nội dung mới chỉ có thể chờ duyệt biên tập hoặc bị từ chối.');
     }
+    const refs = dto.knowledgeRefs ?? [];
+    const context = refs.length ? await this.knowledge.context(refs.map(({ id }) => id)) : [];
+    if (refs.some(ref => !context.some(entry => entry.id === ref.id && entry.revision === ref.revision))) {
+      throw new ConflictException('Nguồn tri thức đã đổi kể từ lúc tạo nội dung.');
+    }
     const content = await this.contentModel.create({
       title: dto.title,
       topic: dto.topic,
       body: dto.body,
-      sourceUrls: dto.sourceUrls ?? [],
+      sourceUrls: refs.length ? [...new Set(context.flatMap(({ sources }) => sources.map(({ url }) => url)))] : dto.sourceUrls ?? [],
+      knowledgeRefs: refs.length ? refs : undefined,
       status: dto.status ?? ContentStatus.PENDING_REVIEW,
       medicalReview: dto.medicalReview,
       reviewStatus: dto.reviewStatus === 'HUMAN_APPROVED' ? 'NOT_REVIEWED' : dto.reviewStatus ?? 'NOT_REVIEWED',
@@ -180,6 +188,9 @@ export class ContentsService {
       topic: content.topic ?? null,
       body: content.body ?? null,
       sourceUrls: content.sourceUrls ?? null,
+      $and: [{ $expr: { $eq: [
+        { $ifNull: ['$knowledgeRefs', []] }, { $literal: content.knowledgeRefs ?? [] },
+      ] } }],
       status: content.status,
       reviewStatus: content.reviewStatus ?? null,
       requiresHumanReview: content.requiresHumanReview ?? null,

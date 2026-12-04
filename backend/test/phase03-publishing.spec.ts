@@ -23,6 +23,7 @@ import { PublishingLog, PublishingLogSchema } from '../src/publishing-logs/schem
 import { ScheduledJob, ScheduledJobSchema } from '../src/scheduling/schedule.schema';
 import { SchedulingController } from '../src/scheduling/scheduling.module';
 import { SchedulingService } from '../src/scheduling/scheduling.service';
+import { KnowledgeController, KnowledgeEntry, KnowledgeSchema, KnowledgeService } from '../src/knowledge/knowledge.module';
 import { runWf03, type Json } from './fixtures/wf03';
 
 const binary = process.env.PHASE03_TEST_MONGOD;
@@ -70,13 +71,14 @@ describeWithMongo('Phase 03 with fresh MongoDB and an offline publishing provide
     model = connection.model(Content.name, ContentSchema);
     logs = connection.model(PublishingLog.name, PublishingLogSchema);
     const module = await Test.createTestingModule({
-      controllers: [ContentsController, PublishingLogsController, SchedulingController],
+      controllers: [ContentsController, PublishingLogsController, SchedulingController, KnowledgeController],
       providers: [
-        ContentsService, PublishingLogsService, SchedulingService, InternalApiKeyGuard, MedicalReviewerGuard,
+        ContentsService, PublishingLogsService, SchedulingService, KnowledgeService, InternalApiKeyGuard, MedicalReviewerGuard,
         { provide: ConfigService, useValue: { get: (key: string) => config.get(key) } },
         { provide: getModelToken(Content.name), useValue: model },
         { provide: getModelToken(PublishingLog.name), useValue: logs },
         { provide: getModelToken(ScheduledJob.name), useValue: connection.model(ScheduledJob.name, ScheduledJobSchema) },
+        { provide: getModelToken(KnowledgeEntry.name), useValue: connection.model(KnowledgeEntry.name, KnowledgeSchema) },
       ],
     }).compile();
     app = module.createNestApplication();
@@ -132,6 +134,32 @@ describeWithMongo('Phase 03 with fresh MongoDB and an offline publishing provide
     const post = await editorial();
     return (await confirm(post)).body;
   }
+
+  it('T05-01 protects knowledge, checks the current revision, and persists authoritative provenance', async () => {
+    const endpoint = '/api/knowledge';
+    const payload = { title: 'Fixture source', summary: 'Kiểm thử nội dung tham chiếu.', kind: 'DISEASE', tradition: 'WESTERN',
+      sources: [{ title: 'Fixture organization', url: 'https://example.org/source' }] };
+    await api().get(endpoint).expect(401);
+    await api().post(endpoint).set('x-api-key', serviceKey).send({ ...payload, sources: [{ title: 'HTTP', url: 'http://example.org' }] }).expect(400);
+    const created = (await api().post(endpoint).set('x-api-key', serviceKey).send(payload).expect(201)).body;
+    const select = () => api().post(`${endpoint}/context`).set('x-api-key', serviceKey).send({ ids: [created._id] });
+    await select().expect(409);
+    await api().patch(`${endpoint}/${created._id}/verify-sources`).set('x-api-key', serviceKey).send({ revision: created.revision }).expect(200);
+    await select().expect(201).expect(({ body }) => expect(body[0]).toMatchObject({ id: created._id, revision: created.revision }));
+    const post = () => api().post('/api/contents').set('x-api-key', serviceKey).send({
+      title: 'Bài Fixture Provenance', topic: 'Fixture', body: 'Nội dung tổng hợp dùng để kiểm thử.',
+      knowledgeRefs: [{ id: created._id, revision: created.revision }], sourceUrls: ['https://example.org/generated'],
+    });
+    await post().expect(201).expect(({ body }) => {
+      expect(body.sourceUrls).toEqual([payload.sources[0].url]);
+      expect(body.knowledgeRefs).toEqual([{ id: created._id, revision: created.revision }]);
+      expect(body.publishingEligibility.eligible).toBe(false);
+    });
+    await api().patch(`${endpoint}/${created._id}`).set('x-api-key', serviceKey).send({ ...payload, summary: 'Updated fixture.' }).expect(200);
+    await api().patch(`${endpoint}/${created._id}/verify-sources`).set('x-api-key', serviceKey).send({ revision: created.revision }).expect(409);
+    await post().expect(409);
+    await api().delete(`${endpoint}/${created._id}`).set('x-api-key', serviceKey).expect(200);
+  });
 
   it('T04-01 accepts an explicit timezone, rejects duplicate jobs and protects the tick', async () => {
     const runAt = new Date(Date.now() + 600000).toISOString();

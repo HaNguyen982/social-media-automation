@@ -5,6 +5,7 @@ import {
   IsArray,
   IsBoolean,
   IsEnum,
+  IsMongoId,
   IsNotEmpty,
   IsObject,
   IsOptional,
@@ -35,6 +36,14 @@ export class MedicalReviewDto {
 
 }
 
+class KnowledgeReferenceDto {
+  @IsMongoId()
+  id!: string;
+
+  @IsUUID()
+  revision!: string;
+}
+
 export class CreateContentDto {
   @IsString()
   @IsNotEmpty()
@@ -54,6 +63,13 @@ export class CreateContentDto {
   @IsArray()
   @IsUrl({}, { each: true })
   sourceUrls?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(3)
+  @ValidateNested({ each: true })
+  @Type(() => KnowledgeReferenceDto)
+  knowledgeRefs?: KnowledgeReferenceDto[];
 
   @IsOptional()
   @IsObject()

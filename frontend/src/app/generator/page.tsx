@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Sparkles,
@@ -25,6 +25,7 @@ import {
   CardFooter,
 } from "@/components/ui/card";
 import { TriggerWF01Response } from "@/types/workflow";
+import { mvpApi } from "@/lib/mvp-api";
 
 // Suggested medical topics for quick input
 const QUICK_TOPICS = [
@@ -49,6 +50,12 @@ const QUICK_TOPICS = [
 export default function GeneratorPage() {
   const [topic, setTopic] = useState("");
   const [suggestedTitle, setSuggestedTitle] = useState("");
+  const [knowledge, setKnowledge] = useState<{ _id: string; title: string; sourcesVerifiedAt?: string }[]>([]);
+  const [knowledgeIds, setKnowledgeIds] = useState<string[]>([]);
+  const [knowledgeError, setKnowledgeError] = useState(false);
+  useEffect(() => {
+    mvpApi<typeof knowledge>("knowledge").then(setKnowledge).catch(() => setKnowledgeError(true));
+  }, []);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<{ status?: number; message: string } | null>(
     null
@@ -64,6 +71,7 @@ export default function GeneratorPage() {
   const handleReset = () => {
     setTopic("");
     setSuggestedTitle("");
+    setKnowledgeIds([]);
     setError(null);
     setResult(null);
   };
@@ -79,9 +87,9 @@ export default function GeneratorPage() {
       return;
     }
 
-    if (trimmedTopic.length > 150) {
+    if (trimmedTopic.length > 100) {
       setError({
-        message: "Chủ đề không được vượt quá 150 ký tự.",
+        message: "Chủ đề không được vượt quá 100 ký tự.",
       });
       return;
     }
@@ -106,6 +114,7 @@ export default function GeneratorPage() {
         body: JSON.stringify({
           topic: trimmedTopic,
           suggestedTitle: suggestedTitle.trim() || undefined,
+          knowledgeIds,
         }),
       });
 
@@ -333,10 +342,10 @@ export default function GeneratorPage() {
                 </label>
                 <span
                   className={`text-[11px] font-mono ${
-                    topic.length > 150 ? "text-rose-500 font-bold" : "text-muted-foreground"
+                    topic.length > 100 ? "text-rose-500 font-bold" : "text-muted-foreground"
                   }`}
                 >
-                  {topic.length}/150
+                  {topic.length}/100
                 </span>
               </div>
               <input
@@ -344,13 +353,13 @@ export default function GeneratorPage() {
                 type="text"
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}
-                maxLength={150}
+                maxLength={100}
                 disabled={isLoading}
                 placeholder="Ví dụ: Chế độ ăn giảm acid uric cho người bị gout cấp..."
                 className="w-full h-10 px-3.5 rounded-lg bg-background border border-input text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent transition-all disabled:opacity-60"
               />
               <p className="text-[11px] text-muted-foreground">
-                Bắt buộc. Tối đa 150 ký tự. Được truyền trực tiếp vào node Prepare Topic trong n8n.
+                Bắt buộc. Tối đa 100 ký tự. Được truyền trực tiếp vào node Prepare Topic trong n8n.
               </p>
             </div>
 
@@ -387,12 +396,24 @@ export default function GeneratorPage() {
                 Tùy chọn. Tối đa 200 ký tự. Định hướng tiêu đề cho mô hình Ollama AI.
               </p>
             </div>
+            <fieldset className="space-y-2" disabled={isLoading}>
+              <legend className="text-sm font-medium">Mục tri thức đã đối chiếu nguồn (tối đa 3)</legend>
+              {knowledgeError && <p className="text-sm text-muted-foreground">Không tải được danh sách nguồn.</p>}
+              {!knowledgeError && !knowledge.some(row => row.sourcesVerifiedAt) && <p className="text-sm text-muted-foreground">Chưa có mục đã đối chiếu.</p>}
+              {knowledge.filter(row => row.sourcesVerifiedAt).map(row => (
+                <label className="flex items-center gap-2 text-sm" key={row._id}>
+                  <input type="checkbox" checked={knowledgeIds.includes(row._id)} disabled={knowledgeIds.length === 3 && !knowledgeIds.includes(row._id)}
+                    onChange={event => setKnowledgeIds(ids => event.target.checked ? [...ids, row._id] : ids.filter(id => id !== row._id))} />
+                  {row.title}
+                </label>
+              ))}
+            </fieldset>
           </CardContent>
 
           <CardFooter className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-border/60">
             <div className="text-[11px] text-muted-foreground flex items-center gap-1.5 self-start sm:self-center">
               <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block animate-pulse" />
-              <span>Yêu cầu được bảo vệ bằng chữ ký HMAC & chống CSRF</span>
+              <span>Yêu cầu quản trị có kiểm tra nguồn gửi</span>
             </div>
 
             <div className="flex items-center gap-2 w-full sm:w-auto">

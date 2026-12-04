@@ -1,5 +1,6 @@
 
 import { Module } from '@nestjs/common';
+import { KnowledgeModule } from '../knowledge/knowledge.module';
 import { MongooseModule } from '@nestjs/mongoose';
 
 import { ContentsController } from './contents.controller';
@@ -10,6 +11,7 @@ import { MedicalReviewerGuard } from '../auth/medical-reviewer.guard';
 
 @Module({
   imports: [
+    KnowledgeModule,
     MongooseModule.forFeature([
       { name: Content.name, schema: ContentSchema },
     ]),

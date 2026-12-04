@@ -27,8 +27,10 @@ function result(code: keyof typeof states) {
 }
 
 export function contentRevision(content: Content): string {
+  const fields: unknown[] = [content.title, content.topic, content.body, content.sourceUrls ?? []];
+  if (content.knowledgeRefs?.length) fields.push(content.knowledgeRefs.map(({ id, revision }) => [id, revision]));
   return createHash('sha256')
-    .update(JSON.stringify([content.title, content.topic, content.body, content.sourceUrls ?? []]))
+    .update(JSON.stringify(fields))
     .digest('hex');
 }
 

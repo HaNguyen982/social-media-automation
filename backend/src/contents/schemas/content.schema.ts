@@ -87,6 +87,9 @@ export class Content {
   @Prop({ type: [String], default: [] })
   sourceUrls!: string[];
 
+  @Prop({ type: [{ _id: false, id: String, revision: String }], default: undefined })
+  knowledgeRefs?: { id: string; revision: string }[];
+
   @Prop({
     type: String,
     enum: ContentStatus,
