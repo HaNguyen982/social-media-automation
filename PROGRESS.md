@@ -199,3 +199,12 @@ Backend bind-host diff sau đó đã được kiểm chứng qua WF01/WF04 n8n f
 - Các bằng chứng deployment Docker/API/UI gồm 16 bài vẫn USER-REPORTED; chưa có phép đo Docker runtime độc lập trong checkpoint. VPS/HTTPS, reviewer y khoa production và live provider tiếp tục BLOCKED/NOT RUN. Trạng thái tổng thể Phase 09 **CHƯA ĐẠT acceptance cuối** vì WF02 form E2E còn BLOCKED và runtime acceptance thiếu phép đo độc lập.
 - Các tài liệu cập nhật: `TEST_PLAN.md`, `docs/PHASE_03_1_DEPLOYMENT.md`, `docs/PHASE_03_1_WORKFLOW_SYNC.md`, `docs/PHASE_09_ACCEPTANCE.md`. Lệnh triển khai backend/frontend chưa chạy; không tác động MongoDB/n8n hoặc publish.
 - Checkpoint tài liệu WF03/WF02: commit `b01e2864566806a6baafec4d30d862c2d4a8fa57`, push `origin/codex/mvp-development` PASS; `git ls-remote` khớp SHA. Harness `scripts/test_mvp_n8n.py` tiếp tục untracked/chưa commit do WF02 còn BLOCKED.
+# Muse Integration PoC — Phase A (2026-12-04)
+
+- **Phạm vi:** module NestJS cô lập, MongoDB collection riêng, job ARTICLE/ARTICLE_WITH_IMAGE/VIDEO, auth Muse bằng SHA-256 token hash, atomic claim/submit, xác thực signature và media storage trong volume hiện có. Feature mặc định tắt.
+- **n8n:** export mới WF05 inactive, dùng internal credential mapping từ workflow repository; manual synthetic topic → create → wait → status → outcome. Không import/chạy runtime; không sửa WF01–WF04.
+- **Tunnel:** gateway Node route allowlist chỉ forward Muse agent POST, host binding loopback qua Compose profile tùy chọn. Chưa pull image, tạo/chạy service hoặc khởi chạy tunnel.
+- **Test:** isolated Mongo PoC HTTP integration 7/7 PASS; toàn Backend Jest 4 suites passed, 27 passed/4 skipped; gateway stub 1/1 PASS; Backend build PASS; Compose parse PASS; workflow static structural checks PASS. Backend lint exit 0, có 3 warning cũ trong WF03 fixture/test, không thuộc code PoC.
+- **External evidence:** Muse Cloud chưa được kết nối; khả năng polling/scheduled execution, multipart uploads, TTS/image/video generation chưa xác minh. Facebook/Buffer và runtime n8n không được gọi.
+- **Git:** branch `codex/mvp-development`, base HEAD `9ee14fdf16392c753915a134cc46a95145c9172d`; worktree ban đầu có `scripts/test_mvp_n8n.py` untracked và được giữ nguyên.
+- **Trạng thái:** source PoC và local acceptance đã sẵn sàng cho external test có operator approval. Chưa bật tunnel, chưa import WF05 và chưa push cho tới khi final diff/secret scan xong.

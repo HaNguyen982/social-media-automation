@@ -167,3 +167,33 @@ Kết quả acceptance bổ sung: Frontend ESLint và `npx tsc --noEmit` PASS. N
 - T08-01 PASS. Health process và readiness MongoDB trả 200 trên fixture, kết nối chưa mở trả 503.
 - T08-02 PASS. `PHASE08_TEST_DBTOOLS` trỏ tới MongoDB Database Tools 100.20.1. Dump và restore dùng socket MongoDB tạm, khác tên database. Bài nguồn và lịch sử reviewer khớp sau phục hồi, namespace ban đầu giữ dữ liệu.
 - Compose base và overlay VPS `config --no-interpolate --quiet` PASS. Caddy `validate` PASS với domain fixture và không chạy server. Build/lint/smoke Next bản đã vá PASS. Docker daemon, HTTPS VPS và restore backup runtime NOT RUN.
+# Muse PoC — kiểm thử cục bộ Phase A
+
+| ID | Ca | Kết quả yêu cầu |
+|---|---|---|
+| M01 | Thiếu/sai Muse Bearer | 401; không claim/ghi dữ liệu |
+| M02 | `MUSE_POC_ENABLED=false` | Fail closed |
+| M03 | Queue rỗng | `job:null`, không lỗi |
+| M04 | Tạo job thiếu internal key | 401 |
+| M05 | Hai claim đồng thời | Tối đa một job cho một claim |
+| M06 | Sai claim hoặc gửi lặp | 400/409; không tạo result trùng |
+| M07 | ARTICLE JSON | COMPLETED và đọc lại được |
+| M08 | PNG hợp lệ | Kiểm signature, lưu filename ngẫu nhiên, internal download |
+| M09 | MP4 hợp lệ | Kiểm `ftyp`, lưu media metadata |
+| M10 | Signature không khớp | 400, job vẫn PROCESSING |
+| M11 | Ảnh quá 12 MiB | 400 |
+| M12 | Failure callback | Chỉ claimant hiện tại được ghi FAILED; thông tin token redacted |
+| M13 | Gateway path/method ngoài allowlist | 404, upstream không nhận |
+| M14 | Gateway route hợp lệ | Forward Bearer + body tới upstream stub |
+
+Lệnh kiểm chứng PoC:
+
+```bash
+cd backend
+PHASE03_TEST_MONGOD=/tmp/social-media-phase03-mongo.Bp50M4/mongod npm test -- --runInBand --config ./test/jest-e2e.json test/muse-poc.e2e-spec.ts
+PHASE03_TEST_MONGOD=/tmp/social-media-phase03-mongo.Bp50M4/mongod npm test -- --runInBand
+cd ..
+node --test scripts/muse-poc-gateway.test.mjs
+```
+
+Kết quả lần chạy Phase A: PoC E2E 7/7 PASS; toàn bộ backend 4 suites passed, 27 passed/4 skipped; gateway 1/1 PASS. Runtime Muse và workflow n8n chưa chạy. Bằng chứng chi tiết tại [MUSE_POC_TEST_REPORT.md](MUSE_POC_TEST_REPORT.md).

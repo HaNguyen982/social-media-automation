@@ -9,6 +9,7 @@ import { ContentsModule } from './contents/contents.module';
 import { PublishingLogsModule } from './publishing-logs/publishing-logs.module';// Thêm dòng import này theo yêu cầu 13.7
 import { SchedulingModule } from './scheduling/scheduling.module';
 import { MediaModule } from './media/media.module';
+import { MusePocModule } from './muse-poc/muse-poc.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { MediaModule } from './media/media.module';
     PublishingLogsModule,
     SchedulingModule,
     MediaModule,
+    MusePocModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],

@@ -42,6 +42,8 @@ services:
       MEDICAL_REVIEWER_ID: ${MEDICAL_REVIEWER_ID:-}
       MEDICAL_REVIEWER_KEY_SHA256: ${MEDICAL_REVIEWER_KEY_SHA256:-}
       MEDIA_ROOT: /app/var/media
+      MUSE_POC_ENABLED: ${MUSE_POC_ENABLED:-false}
+      MUSE_AGENT_TOKEN_SHA256: ${MUSE_AGENT_TOKEN_SHA256:-}
       MEDIA_OLLAMA_URL: ${MEDIA_OLLAMA_URL:-}
       MEDIA_OLLAMA_MODEL: ${MEDIA_OLLAMA_MODEL:-qwen2.5:3b}
       BUFFER_API_KEY: ${BUFFER_API_KEY:-}
@@ -63,6 +65,26 @@ services:
       retries: 6
       start_period: 20s
     networks: [app, data]
+
+  muse-poc-gateway:
+    image: node:24-alpine
+    profiles: ["muse-poc"]
+    user: node
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    environment:
+      MUSE_GATEWAY_PORT: "13001"
+      MUSE_POC_BACKEND_URL: http://backend:3000
+    command: ["node", "/app/muse-poc-gateway.mjs"]
+    volumes:
+      - ../scripts/muse-poc-gateway.mjs:/app/muse-poc-gateway.mjs:ro
+    ports:
+      - "127.0.0.1:${MUSE_GATEWAY_HOST_PORT:-13001}:13001"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks: [app]
 
   mongodb:
     image: mongo:7.0
