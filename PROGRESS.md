@@ -153,4 +153,6 @@ Kiểm kê phạm vi hiện tại: Phase 03–08 source implementation có sẵn
 
 WF01 Phase 05 đã được chạy targeted riêng bằng `scripts/test_wf01_knowledge_n8n.py`: n8n 2.46.7 fixture + Ollama stub + Backend/MongoDB tạm PASS. Bài giữ `sourceUrls` và `knowledgeRefs.revision` từ knowledge đã đối chiếu, lấy topic từ request (bỏ topic/URL do model tạo), trạng thái `PENDING_REVIEW`, AI `NEEDS_REVIEW`. WF02 không được load trong ca này. WF04 trigger-only cũng PASS với ít nhất hai POST đã xác thực tới loopback stub; chuỗi job đã lưu → tick → MongoDB vẫn cần kiểm thử tích hợp.
 
-Mốc tiếp theo: ghép due-job fixture xuyên WF04 → Backend/MongoDB, rà soát các blocker vận hành/qualification, rồi tiếp tục acceptance độc lập. Giữ script E2E WF02 đang BLOCKED riêng cho lần cuối.
+WF04 schedule E2E PASS: `scripts/test_wf04_schedule_e2e.py` chạy n8n fixture → Backend/MongoDB tạm → WF01/Ollama stub. Lịch GENERATE được dispatch một lần và sinh đúng một `PENDING_REVIEW`; lịch PUBLISH cho bài đã duyệt biên tập nhưng AI `NEEDS_REVIEW` bị `BLOCKED` do thiếu xác minh y khoa, không có publishing log. Thêm tick sau không sinh bản thứ hai. E2E eligible-publish và runtime WF04 còn NOT RUN.
+
+Mốc tiếp theo: chốt audit source/diff, ghi nhận commit và tiếp tục acceptance các phần độc lập. Giữ script E2E WF02 đang BLOCKED riêng cho lần cuối.

@@ -11,7 +11,7 @@ Tài liệu này phân biệt bằng chứng fixture, runtime được người 
 | WF01 tạo nội dung và provenance | PASS trong fixture tích hợp | `scripts/test_wf01_knowledge_n8n.py` chỉ load WF01 Phase 05; Ollama HTTP stub, Backend/MongoDB tạm. Bài giữ knowledge URL + revision, topic từ request, AI `NEEDS_REVIEW`; topic/source do model tạo bị bỏ. Không load WF02. |
 | WF02 form review | BLOCKED | GET `formWaitingUrl` tại `scripts/test_mvp_n8n.py:249` không trả response trước timeout HTTP 15 giây của helper. Approval/rejection E2E chưa xác minh. Đã tạm dừng điều tra theo chỉ thị. |
 | WF03 SIMULATION | PASS trong engine cô lập | Request yêu cầu LIVE vẫn tạo một log SIMULATED; không có claim/provider/published callback; content fixture không chuyển published. Runtime draft đã xác nhận trước đây NOT_APPLIED, candidate sửa chưa được PUT. |
-| WF04 scheduled trigger | PASS một phần | n8n fixture phát ít nhất hai POST với header credential fixture tới HTTP loopback stub. Jest/Mongo fixture kiểm tra due job, idempotency và SIMULATION. Chưa chạy một job đã lưu xuyên suốt schedule trigger → Backend → MongoDB. |
+| WF04 scheduled workflow | PASS trong fixture tích hợp | `scripts/test_wf04_schedule_e2e.py` chạy lịch tạo qua WF04 → Backend/MongoDB → WF01/Ollama stub. Một due job dispatch đúng một bài `PENDING_REVIEW`. Lịch PUBLISH với editorial approval nhưng thiếu medical verification bị chặn và không ghi publishing log. Tick lặp không tạo bài trùng. Eligible publish end-to-end vẫn NOT RUN. |
 | Video | PASS trong fixture | FFmpeg/eSpeak tạo MP4 và SRT; lưu metadata, review revision và simulation log. Chưa xác minh deploy volume, asset hosting hay publish video qua provider. |
 | Reviewer y khoa production | BLOCKED | Chưa có định danh và quyền đủ chuyên môn được provision. Không tạo xác minh giả. |
 | Docker deployment | NOT RUN | Không build image hoặc recreate container trong checkpoint này. |
@@ -28,6 +28,7 @@ Tài liệu này phân biệt bằng chứng fixture, runtime được người 
 - WF02 E2E — BLOCKED ở dòng 249; không lặp lại trong checkpoint này.
 - WF03 engine fixture — PASS: một log SIMULATED, không có claim/publish/provider; bản SQLite restore có encrypted fixture credential kiểm tra integrity và chạy mô phỏng.
 - WF04 engine fixture — PASS trigger-only: `python3 -B scripts/test_wf04_n8n_engine.py /tmp/sma-n8n-engine.Xy1QMu/node_modules/.bin/n8n`; ít nhất hai POST đã xác thực đến loopback stub, không có Backend/provider thật.
+- WF04 schedule E2E — PASS trong fixture: `python3 -B scripts/test_wf04_schedule_e2e.py /tmp/sma-n8n-engine.Xy1QMu/node_modules/.bin/n8n /tmp/social-media-phase03-mongo.Bp50M4/mongod`; due generation dispatches once; editorial-only publishing stays blocked without medical verification and writes no publishing log.
 - WF01 knowledge engine fixture — PASS: `python3 -B scripts/test_wf01_knowledge_n8n.py /tmp/sma-n8n-engine.Xy1QMu/node_modules/.bin/n8n /tmp/social-media-phase03-mongo.Bp50M4/mongod`; workflow Phase 05 chạy với Ollama/Backend/MongoDB fixture, xác nhận source provenance, topic và AI review. WF02 không được load.
 
 ## Demo an toàn
@@ -43,7 +44,7 @@ Tài liệu này phân biệt bằng chứng fixture, runtime được người 
 ## Cổng còn mở trước nghiệm thu cuối
 
 - Điều tra WF02 form timeout với trace HTTP đã lọc; xác minh approve và reject mà không bỏ auth hoặc gate người duyệt.
-- Ghép một lịch fixture đã lưu xuyên WF04 schedule trigger → Backend/MongoDB; kiểm tra tick trùng và kết quả không rõ. Trigger node và service Jest đã kiểm tra riêng.
+- Eligible scheduled publishing mới được xác minh qua Jest/provider stub; chưa chạy E2E khi đủ eligibility. Runtime WF04 chưa xác minh. Chỉ thêm medical reviewer fixture nếu không giả mạo định danh/chuyên môn.
 - WF01 Phase 05 fixture đã PASS; cần đối chiếu runtime export/draft khi tới maintenance window được phê duyệt.
 - Nếu được phê duyệt riêng, cập nhật WF03 draft SIMULATION-only qua helper guarded; giữ unpublished và hậu kiểm revision/graph.
 - Runtime Docker acceptance cần cửa sổ triển khai được phê duyệt; không xóa/recreate MongoDB hoặc n8n.
