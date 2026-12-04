@@ -168,7 +168,10 @@ T06-03 được triển khai và kiểm thử bằng provider stub loopback: upl
 - `7d74de6` — WF04 → Backend → WF01 scheduled-generation E2E và medical verification blocker. Push thành công, remote SHA khớp.
 - `f9284dc` — Đối chiếu ma trận yêu cầu, trạng thái phase và checkpoint evidence. Push thành công, remote SHA khớp.
 - `a9daf8c` — Ghi regression 30/30 và cập nhật W01/W04 evidence. Push thành công, remote SHA khớp.
+- `44760b8` — Ghi checkpoint hashes Phase 09. Push thành công.
+- `0c4e4d3` — Bind Backend listener theo `HOST`; build và WF01/WF04 fixtures xác nhận loopback readiness. Push thành công.
+- `1322947` — Buffer video adapter, provider stub, SIMULATION gate, UI và tài liệu. Push thành công; Backend regression 31/31, Nest build/lint, Frontend lint/TypeScript và Compose validation PASS.
 - Các test trên đều chạy bằng dịch vụ/credential/provider fixture cô lập; không có live publish, n8n runtime mutation hoặc MongoDB production write.
-- Worktree còn `scripts/test_mvp_n8n.py` chưa theo dõi, giữ riêng vì WF02 form E2E BLOCKED tại dòng 249; không nằm trong commit. `backend/src/main.ts` còn diff explicit bind host, build PASS nhưng chưa có test hành vi riêng; chưa stage.
+- Worktree giữ `scripts/test_mvp_n8n.py` chưa theo dõi riêng vì WF02 E2E BLOCKED tại dòng 249; file không nằm trong các checkpoint video. Không có thay đổi nguồn nào khác bị stage cùng milestone.
 
 Backend bind-host diff sau đó đã được kiểm chứng qua WF01/WF04 n8n fixture: NestJS khởi động với `HOST=127.0.0.1`, readiness/API đều truy cập được qua loopback. `npm run build` cũng PASS. Chỉ `scripts/test_mvp_n8n.py` chứa workflow E2E chưa commit ở worktree hiện tại.

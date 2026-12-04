@@ -151,7 +151,7 @@ Suite Backend dùng `PHASE06_TEST_TTS` và `PHASE06_TEST_FFMPEG` trỏ binary tu
 
 Không chạy lại toàn bộ suite WF02 để điều tra tại checkpoint này. Tiếp tục ở final integration với đoạn riêng có HTTP trace đã lọc và state execution SQLite fixture read-only.
 
-Backend regression Phase 09 chạy với đủ fixture: 4 suite, 30/30 PASS. Lệnh đặt `PHASE03_TEST_MONGOD`, `PHASE06_TEST_TTS`, `PHASE06_TEST_FFMPEG`, `PHASE08_TEST_DBTOOLS` và `PHASE031_TEST_WF03_FIXTURE`; xem [acceptance report](docs/PHASE_09_ACCEPTANCE.md) để biết artifact paths và phạm vi cô lập.
+Backend regression Phase 09 chạy với đủ fixture: 4 suite, 31/31 PASS, bao gồm T06-03 Buffer video stub và SIMULATION không gọi provider/không đánh dấu published. Lệnh đặt `PHASE03_TEST_MONGOD`, `PHASE06_TEST_TTS`, `PHASE06_TEST_FFMPEG`, `PHASE08_TEST_DBTOOLS` và `PHASE031_TEST_WF03_FIXTURE`; xem [acceptance report](docs/PHASE_09_ACCEPTANCE.md) để biết artifact paths và phạm vi cô lập.
 
 ## Smoke Frontend Phase 07
 
