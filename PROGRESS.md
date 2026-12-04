@@ -153,7 +153,7 @@ Kiểm kê phạm vi hiện tại: Phase 03–08 source implementation có sẵn
 
 WF01 Phase 05 đã được chạy targeted riêng bằng `scripts/test_wf01_knowledge_n8n.py`: n8n 2.46.7 fixture + Ollama stub + Backend/MongoDB tạm PASS. Bài giữ `sourceUrls` và `knowledgeRefs.revision` từ knowledge đã đối chiếu, lấy topic từ request (bỏ topic/URL do model tạo), trạng thái `PENDING_REVIEW`, AI `NEEDS_REVIEW`. WF02 không được load trong ca này. WF04 trigger-only PASS; đã tiếp tục PASS đầy đủ chuỗi job đã lưu → WF04 → Backend → WF01/MongoDB như ghi bên dưới.
 
-WF04 schedule E2E PASS: `scripts/test_wf04_schedule_e2e.py` chạy n8n fixture → Backend/MongoDB tạm → WF01/Ollama stub. Lịch GENERATE được dispatch một lần và sinh đúng một `PENDING_REVIEW`; lịch PUBLISH cho bài đã duyệt biên tập nhưng AI `NEEDS_REVIEW` bị `BLOCKED` do thiếu xác minh y khoa, không có publishing log. Thêm tick sau không sinh bản thứ hai. E2E eligible-publish và runtime WF04 còn NOT RUN.
+WF04 schedule E2E PASS: `scripts/test_wf04_schedule_e2e.py` chạy n8n fixture → Backend/MongoDB tạm → WF01/Ollama stub. Lịch GENERATE được dispatch một lần và sinh đúng một `PENDING_REVIEW`; lịch PUBLISH cho bài editorial-approved nhưng AI `NEEDS_REVIEW` bị `BLOCKED`. Lịch PUBLISH đủ eligibility trong fixture dùng identity synthetic riêng cho test-only authorization plumbing, ghi đúng một log SIMULATION sau nhiều tick, content vẫn APPROVED, IDs/ngày đăng rỗng, không cấu hình/call provider. Identity này không chứng minh năng lực chuyên môn và không được dùng production. E2E live và runtime WF04 còn NOT RUN.
 
 Mốc tiếp theo: hoàn tất audit source/diff và tiến tới các cổng deployment/runtime còn cần quyền. Giữ script E2E WF02 đang BLOCKED riêng cho lần cuối.
 
@@ -171,6 +171,7 @@ T06-03 được triển khai và kiểm thử bằng provider stub loopback: upl
 - `44760b8` — Ghi checkpoint hashes Phase 09. Push thành công.
 - `0c4e4d3` — Bind Backend listener theo `HOST`; build và WF01/WF04 fixtures xác nhận loopback readiness. Push thành công.
 - `1322947` — Buffer video adapter, provider stub, SIMULATION gate, UI và tài liệu. Push thành công; Backend regression 31/31, Nest build/lint, Frontend lint/TypeScript và Compose validation PASS.
+- `39bb876` — Ghi kết quả video stub và cập nhật acceptance/checkpoint status. Push thành công.
 - Các test trên đều chạy bằng dịch vụ/credential/provider fixture cô lập; không có live publish, n8n runtime mutation hoặc MongoDB production write.
 - Worktree giữ `scripts/test_mvp_n8n.py` chưa theo dõi riêng vì WF02 E2E BLOCKED tại dòng 249; file không nằm trong các checkpoint video. Không có thay đổi nguồn nào khác bị stage cùng milestone.
 

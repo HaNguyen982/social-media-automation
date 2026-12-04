@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end isolated schedule dispatch: WF04 → Backend → WF01 → MongoDB."""
 
+import hashlib
 import json
 import os
 import secrets
@@ -43,7 +44,7 @@ def main():
     wf04 = json.loads((root / 'n8n_workflow/WF04-Schedule-Tick.json').read_text())
     wf01.update(id='WF01ScheduleFixture', name='WF01 schedule fixture', active=False)
     wf04.update(id='WF04ScheduleFixture', name='WF04 schedule fixture', active=False)
-    internal, hook_secret = secrets.token_hex(32), secrets.token_hex(32)
+    internal, hook_secret, reviewer_key = secrets.token_hex(32), secrets.token_hex(32), secrets.token_hex(32)
     model_title = 'Scheduled fixture article'
     ollama_calls = []
 
@@ -84,6 +85,8 @@ def main():
 
         backend_env = dict(clean_env, PORT=str(backend_port), HOST='127.0.0.1',
                            MONGODB_URI=f'mongodb://127.0.0.1:{mongo_port}/wf04_fixture', INTERNAL_API_KEY=internal,
+                           MEDICAL_REVIEWER_ID='fixture-only-reviewer',
+                           MEDICAL_REVIEWER_KEY_SHA256=hashlib.sha256(reviewer_key.encode()).hexdigest(),
                            N8N_WEBHOOK_SECRET=hook_secret, N8N_WF01_WEBHOOK_URL=n8n_url + '/webhook/wf01-generate-content')
         with (work / 'backend.log').open('w') as log:
             backend = start(['node', str(root / 'backend/dist/main.js')], backend_env, work, log)
@@ -154,6 +157,21 @@ def main():
         assert editorial['status'] == 'APPROVED' and not editorial['publishingEligibility']['eligible']
         publishing = call(api + '/api/schedules', method='POST', headers=headers, expected=201,
                           body={'kind': 'PUBLISH', 'contentId': editorial['_id'], 'runAt': run_at})
+        eligible = call(api + '/api/contents', method='POST', headers=headers, expected=201, body={
+            'title': 'Eligible scheduled simulation fixture', 'topic': 'Fixture',
+            'body': 'Synthetic content used only to verify the scheduled simulation path. ' * 2,
+            'medicalReview': {'decision': 'APPROVED', 'medicalIssues': [], 'explanation': 'Fixture only'},
+        })
+        eligible = call(api + f'/api/contents/{eligible["_id"]}/approve', method='PATCH', headers=headers, body={})
+        verification = call(api + f'/api/contents/{eligible["_id"]}/medical-verification', method='PATCH',
+                            headers={**headers, 'x-medical-reviewer-key': reviewer_key}, body={
+                                'contentRevision': eligible['contentRevision'], 'decision': 'APPROVED',
+                                'notes': 'Synthetic authorization fixture; not a real medical review.',
+                                'references': ['https://fixture.invalid/source'],
+                            })
+        assert verification['publishingEligibility']['eligible']
+        eligible_job = call(api + '/api/schedules', method='POST', headers=headers, expected=201,
+                            body={'kind': 'PUBLISH', 'contentId': eligible['_id'], 'runAt': run_at})
         result = wait_until(
             lambda: next((row for row in call(api + '/api/schedules', headers=headers)
                           if row['_id'] == scheduled['_id'] and row['status'] == 'DISPATCHED'), None),
@@ -165,19 +183,36 @@ def main():
             'medical review did not block scheduled publishing', timeout=15)
         blocked = next(row for row in jobs if row['_id'] == publishing['_id'])
         assert 'y khoa' in blocked['note'].lower()
-        contents = call(api + '/api/contents', headers=headers)
-        matches = [row for row in contents if row.get('title') == model_title]
+        eligible_jobs = wait_until(
+            lambda: next((rows for rows in [call(api + '/api/schedules', headers=headers)]
+                          if any(row['_id'] == eligible_job['_id'] and row['status'] == 'SIMULATED' for row in rows)), None),
+            'eligible scheduled publish was not simulated', timeout=15)
+        simulated = next(row for row in eligible_jobs if row['_id'] == eligible_job['_id'])
+        assert 'mô phỏng' in simulated['note'].lower()
+        matches = wait_until(
+            lambda: [row for row in call(api + '/api/contents', headers=headers)
+                     if row.get('title') == model_title] or None,
+            'WF01 accepted the scheduled job but no generated draft became readable', timeout=120)
         assert len(matches) == 1 and matches[0]['status'] == 'PENDING_REVIEW'
         assert matches[0]['medicalReview']['decision'] == 'NEEDS_REVIEW'
         updated_editorial = call(api + f'/api/contents/{editorial["_id"]}', headers=headers)
         assert updated_editorial['status'] == 'APPROVED'
         assert updated_editorial['publishingEligibility']['code'] == 'MEDICAL_VERIFICATION_REQUIRED'
-        assert call(api + '/api/publishing-history', headers=headers) == []
+        final_eligible = call(api + f'/api/contents/{eligible["_id"]}', headers=headers)
+        assert final_eligible['status'] == 'APPROVED' and final_eligible.get('publishedAt') is None
+        assert not final_eligible.get('facebookPostId') and not final_eligible.get('bufferPostId')
+        history = call(api + '/api/publishing-history', headers=headers)
+        assert len(history) == 1 and history[0]['publishingMode'] == 'SIMULATION'
+        assert history[0]['logStatus'] == 'SIMULATED' and history[0]['contentId'] == eligible['_id']
         time.sleep(3)
         again = call(api + '/api/contents', headers=headers)
         assert len([row for row in again if row.get('title') == model_title]) == 1
+        final_history = call(api + '/api/publishing-history', headers=headers)
+        assert len(final_history) == 1 and final_history[0]['contentId'] == eligible['_id']
+        final_jobs = call(api + '/api/schedules', headers=headers)
+        assert next(row for row in final_jobs if row['_id'] == eligible_job['_id'])['status'] == 'SIMULATED'
         assert ollama_calls.count('/generate') == 1 and ollama_calls.count('/medical') == 1
-    print('PASS: WF04 generated one pending draft; editorial-only publish schedule blocked by medical review with no publishing log')
+    print('PASS: WF04 generated one pending draft; medical blocker denied live eligibility; authorized test fixture schedule wrote one SIMULATION log without changing published state or contacting providers')
 
 
 if __name__ == '__main__':
