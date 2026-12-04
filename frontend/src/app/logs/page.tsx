@@ -6,9 +6,9 @@ import { ContentItem } from "@/types/content";
 
 export const dynamic = "force-dynamic";
 
-export default async function LogsPage({ searchParams }: { searchParams: { mode?: string } }) {
+export default async function LogsPage({ searchParams }: { searchParams: Promise<{ mode?: string }> }) {
   await requireAdminPage("/logs");
-  const [events, articles] = await Promise.allSettled([history(searchParams.mode), serverRequest<ContentItem[]>("/contents")]);
+  const [events, articles] = await Promise.allSettled([history((await searchParams).mode), serverRequest<ContentItem[]>("/contents")]);
   const rows = events.status === "fulfilled" ? events.value : [];
   const pending = articles.status === "fulfilled" ? articles.value.filter(article =>
     article.status === "PUBLISHING" || article.reconciliationStatus === "PENDING" || article.reconciliationStatus === "NEEDS_MANUAL_REVIEW") : [];

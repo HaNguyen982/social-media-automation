@@ -138,3 +138,9 @@ Suite Backend dùng `PHASE06_TEST_TTS` và `PHASE06_TEST_FFMPEG` trỏ binary tu
 ## Smoke Frontend Phase 07
 
 PASS `python3 scripts/test_mvp_frontend.py PATH_NEXT_BUILD` qua Next production build với stub loopback. GET dữ liệu và media cần xác thực, tick nội bộ bị chặn từ browser, sai Origin trả 403, dashboard/Posts/Logs/Workflows render dữ liệu đã kiểm chứng từ response của stub. Jest xác nhận API lịch sử cần quyền và lọc đúng mode mô phỏng.
+
+## Chuẩn bị triển khai Phase 08
+
+- T08-01 PASS. Health process và readiness MongoDB trả 200 trên fixture, kết nối chưa mở trả 503.
+- T08-02 PASS. `PHASE08_TEST_DBTOOLS` trỏ tới MongoDB Database Tools 100.20.1. Dump và restore dùng socket MongoDB tạm, khác tên database. Bài nguồn và lịch sử reviewer khớp sau phục hồi, namespace ban đầu giữ dữ liệu.
+- Compose base và overlay VPS `config --no-interpolate --quiet` PASS. Caddy `validate` PASS với domain fixture và không chạy server. Build/lint/smoke Next bản đã vá PASS. Docker daemon, HTTPS VPS và restore backup runtime NOT RUN.

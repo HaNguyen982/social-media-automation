@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import {
   ContentItem,
   ContentStatus,
@@ -102,14 +102,6 @@ export function PostsManager({
       setIsLoading(false);
     }
   };
-
-  useEffect(() => {
-    // If no initial posts and no initial error, fetch on client
-    if (initialPosts.length === 0 && !initialError) {
-      fetchPosts();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialPosts.length, initialError]);
 
   const mockMode = isMockMode();
   const isPostEligibleForPublish = (post: ContentItem) =>

@@ -35,7 +35,6 @@ export default function SchedulingPanel() {
   const [busy, setBusy] = useState(false);
 
   async function reload() {
-    setLoading(true);
     try {
       const [plans, contents] = await Promise.all([mvpApi<Job[]>("schedules"), mvpApi<ContentItem[]>("contents")]);
       setJobs(plans);
@@ -45,7 +44,10 @@ export default function SchedulingPanel() {
     } finally { setLoading(false); }
   }
 
-  useEffect(() => { void reload(); }, []);
+  useEffect(() => {
+    const timer = window.setTimeout(() => void reload(), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   async function action(path: string, method: string, body?: unknown) {
     setBusy(true);

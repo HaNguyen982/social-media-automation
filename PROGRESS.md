@@ -134,3 +134,9 @@ Jest/MongoDB tạm PASS 28/28 với FFmpeg/eSpeak thật, Ollama stub và provid
 Phase 06 `2470a9a` đã push và đối chiếu GitHub. Dashboard lấy dữ liệu từ API, biểu đồ nhóm theo ngày tạo, nhật ký phân biệt mô phỏng và gửi thật. Các trang quản trị truy vấn lịch sử, đối soát, cấu hình và trạng thái n8n. Lịch sử, dữ liệu nội dung và media proxy yêu cầu xác thực. Luồng đăng nhập chỉ chuyển hướng nội bộ.
 
 PASS 28/28 Jest, build Next.js, lint và smoke Next.js qua stub HTTP với login, CSRF, GET bảo vệ và lý do thiếu xác minh. Audit npm phát hiện advisories Mongoose và Next/PostCSS. Xử lý bản vá trong Phase 08 trước chuẩn bị deploy công khai.
+
+### Phase 08 — Cấu hình triển khai và diễn tập restore
+
+Phase 07 `efe5ff1` đã push và đối chiếu GitHub. Duy trì Compose laptop, bổ sung media volume, renderer trong image, readiness MongoDB và tùy chọn Caddy HTTPS cho VPS. Biến môi trường mẫu chỉ chứa mặc định công khai hoặc để trống. [Runbook triển khai và phục hồi](docs/PHASE_08_DEPLOYMENT.md)
+
+Đã cập nhật Next.js 16.5.0, React 19.3.1 và Mongoose 9.12.2 sau khi audit phát hiện advisory. `npm audit --omit=dev` báo 0 advisory cho Backend và Frontend. Compose validate, Caddy validate, Next build/lint/smoke và 30/30 Jest PASS. Đã dump/restore MongoDB fixture bằng Database Tools 100.20.1 vào namespace mới và kiểm tra bài cùng lịch sử reviewer. Chưa build image/recreate Docker trong phiên này, chưa deploy VPS và chưa restore backup n8n đích. Bước tiếp theo là nghiệm thu workflow và tổng hợp demo.

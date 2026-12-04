@@ -1,18 +1,20 @@
 import { Server } from 'node:net';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
+import { promisify } from 'node:util';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { getModelToken } from '@nestjs/mongoose';
+import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import mongoose, { type Connection, type Model } from 'mongoose';
 import request from 'supertest';
 import { InternalApiKeyGuard } from '../src/auth/internal-api-key.guard';
+import { HealthController } from '../src/health.controller';
 import { MedicalReviewerGuard } from '../src/auth/medical-reviewer.guard';
 import { ContentsController } from '../src/contents/contents.controller';
 import { ContentsService } from '../src/contents/contents.service';
@@ -32,6 +34,7 @@ const binary = process.env.PHASE03_TEST_MONGOD;
 const syncFixture = process.env.PHASE031_TEST_WF03_FIXTURE;
 const ttsFixture = process.env.PHASE06_TEST_TTS;
 const ffmpegFixture = process.env.PHASE06_TEST_FFMPEG;
+const dbTools = process.env.PHASE08_TEST_DBTOOLS;
 const describeWithMongo = binary ? describe : describe.skip;
 jest.setTimeout(45000);
 
@@ -47,6 +50,7 @@ describeWithMongo('Phase 03 with fresh MongoDB and an offline publishing provide
   let connection: Connection | undefined;
   let mongo: ChildProcess | undefined;
   let directory: string | undefined;
+  let fixtureUri: string;
   let model: Model<Content>;
   let logs: Model<PublishingLog>;
 
@@ -71,19 +75,21 @@ describeWithMongo('Phase 03 with fresh MongoDB and an offline publishing provide
     await once(mongo, 'spawn');
 
     const socket = encodeURIComponent(join(directory, `mongodb-${port}.sock`));
-    connection = mongoose.createConnection(`mongodb://${socket}/phase03_fixture`, {
+    fixtureUri = `mongodb://${socket}`;
+    connection = mongoose.createConnection(`${fixtureUri}/phase03_fixture`, {
       serverSelectionTimeoutMS: 12000,
     });
     await connection.asPromise();
     model = connection.model(Content.name, ContentSchema);
     logs = connection.model(PublishingLog.name, PublishingLogSchema);
     const module = await Test.createTestingModule({
-      controllers: [ContentsController, PublishingLogsController, SchedulingController, KnowledgeController, MediaController],
+      controllers: [HealthController, ContentsController, PublishingLogsController, SchedulingController, KnowledgeController, MediaController],
       providers: [
         ContentsService, PublishingLogsService, SchedulingService, KnowledgeService, InternalApiKeyGuard, MedicalReviewerGuard,
         MediaService, VideoRenderer,
         { provide: ConfigService, useValue: { get: (key: string) => config.get(key) } },
         { provide: getModelToken(Content.name), useValue: model },
+        { provide: getConnectionToken(), useValue: connection },
         { provide: getModelToken(PublishingLog.name), useValue: logs },
         { provide: getModelToken(ScheduledJob.name), useValue: connection.model(ScheduledJob.name, ScheduledJobSchema) },
         { provide: getModelToken(KnowledgeEntry.name), useValue: connection.model(KnowledgeEntry.name, KnowledgeSchema) },
@@ -143,6 +149,27 @@ describeWithMongo('Phase 03 with fresh MongoDB and an offline publishing provide
     const post = await editorial();
     return (await confirm(post)).body;
   }
+
+  it('T08-01 requires MongoDB readiness in addition to process liveness', async () => {
+    await api().get('/api/health').expect(200);
+    await api().get('/api/health/ready').expect(200);
+    const unavailable = new HealthController(mongoose.createConnection());
+    await expect(unavailable.checkReadiness()).rejects.toMatchObject({ status: 503 });
+  });
+
+  (dbTools ? it : it.skip)('T08-02 restores an archive into a new fixture database and keeps prior state', async () => {
+    const post = await eligible();
+    const archive = join(directory!, 'test.archive.gz');
+    const execute = promisify(execFile);
+    await execute(join(dbTools!, 'mongodump'), ['--uri', `${fixtureUri}/phase03_fixture`, '--gzip', `--archive=${archive}`]);
+    await execute(join(dbTools!, 'mongorestore'), ['--uri', fixtureUri, '--gzip', `--archive=${archive}`,
+      '--nsFrom', 'phase03_fixture.*', '--nsTo', 'phase08_restore.*']);
+    const restored = connection!.useDb('phase08_restore').model(Content.name, ContentSchema);
+    const row = await restored.findById(post._id).lean();
+    expect(row).toMatchObject({ title: post.title, status: 'APPROVED' });
+    expect(row?.medicalVerifications).toHaveLength(1);
+    expect(await model.findById(post._id).lean()).toMatchObject({ title: post.title, status: 'APPROVED' });
+  });
 
   (ttsFixture && ffmpegFixture ? it : it.skip)('T06-01 renders H.264/AAC media, guards files and binds review and simulation to revision', async () => {
     const draft = await article();

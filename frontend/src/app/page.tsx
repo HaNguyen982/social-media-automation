@@ -15,6 +15,16 @@ import { Button } from "@/components/ui/button";
 
 export const dynamic = "force-dynamic";
 
+function articleTrend(contents: ContentItem[], now = Date.now()) {
+  const day = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit" });
+  return Array.from({ length: 7 }, (_, index) => {
+    const date = day.format(now - (6 - index) * 86400000);
+    const rows = contents.filter(row => Number.isFinite(Date.parse(row.createdAt)) && day.format(new Date(row.createdAt)) === date);
+    return { date, posts: rows.length, approved: rows.filter(row => row.reviewStatus === "HUMAN_APPROVED").length,
+      rejected: rows.filter(row => row.status === ContentStatus.REJECTED).length };
+  });
+}
+
 export default async function DashboardPage() {
   await requireAdminPage("/");
   const [posts, events, workflows] = await Promise.allSettled([
@@ -22,13 +32,7 @@ export default async function DashboardPage() {
   ]);
   const contents = posts.status === "fulfilled" ? posts.value : [];
   const apiError = posts.status === "rejected";
-  const day = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit" });
-  const trend = Array.from({ length: 7 }, (_, index) => {
-    const date = day.format(Date.now() - (6 - index) * 86400000);
-    const rows = contents.filter(row => Number.isFinite(Date.parse(row.createdAt)) && day.format(new Date(row.createdAt)) === date);
-    return { date, posts: rows.length, approved: rows.filter(row => row.reviewStatus === "HUMAN_APPROVED").length,
-      rejected: rows.filter(row => row.status === ContentStatus.REJECTED).length };
-  });
+  const trend = articleTrend(contents);
   const activities: ActivitySummaryItem[] = events.status === "fulfilled" ? events.value.slice(0, 6).map(row => ({
     id: row._id, timestamp: row.loggedAt, title: row.publishingMode === "SIMULATION" ? "Mô phỏng xuất bản" : "Sự kiện xuất bản",
     description: row.logMessage, type: "publish", status: row.logStatus === "FAILED" ? "error" : "info",

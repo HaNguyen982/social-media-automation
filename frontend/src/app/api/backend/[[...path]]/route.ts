@@ -11,16 +11,16 @@ import { validateAdminAuth, verifyCsrfOrigin } from "@/lib/admin-auth";
 export const dynamic = "force-dynamic";
 
 interface RouteContext {
-  params: {
+  params: Promise<{
     path?: string[];
-  };
+  }>;
 }
 
 /**
  * Extract normalized subpath from route context params
  */
-function extractSubpath(context: RouteContext): string | null {
-  const segments = context.params?.path;
+async function extractSubpath(context: RouteContext): Promise<string | null> {
+  const segments = (await context.params).path;
   if (!segments || !Array.isArray(segments) || segments.length === 0) {
     return null;
   }
@@ -34,7 +34,7 @@ function extractSubpath(context: RouteContext): string | null {
  * - Forward safe read endpoints to backend without exposing API key
  */
 export async function GET(request: NextRequest, context: RouteContext) {
-  const subpath = extractSubpath(context);
+  const subpath = await extractSubpath(context);
   if (!subpath) return NextResponse.json({ message: "Đường dẫn API không hợp lệ." }, { status: 404 });
 
   if (isSensitiveEndpoint(subpath)) {
@@ -87,7 +87,7 @@ async function handleMutatingRequest(
   request: NextRequest,
   context: RouteContext
 ) {
-  const subpath = extractSubpath(context);
+  const subpath = await extractSubpath(context);
   if (!subpath) return NextResponse.json({ message: "Đường dẫn API không hợp lệ." }, { status: 404 });
 
   // 1. Block sensitive endpoints unconditionally

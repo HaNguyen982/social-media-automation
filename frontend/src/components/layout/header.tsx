@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ThemeToggle } from "./theme-toggle";
 import { apiClient } from "@/lib/api-client";
 import { useAuth } from "@/lib/use-auth";
@@ -22,6 +23,7 @@ interface HeaderProps {
 }
 
 export function Header({ onMenuToggle }: HeaderProps) {
+  const router = useRouter();
   const [apiOnline, setApiOnline] = useState<boolean | null>(null);
   const { isAuthenticated, isLoading: authLoading, logout } = useAuth();
 
@@ -95,9 +97,7 @@ export function Header({ onMenuToggle }: HeaderProps) {
         <Button
           size="sm"
           className="hidden md:inline-flex items-center gap-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm hover:from-blue-700 hover:to-indigo-700"
-          onClick={() => {
-            window.location.href = "/generator";
-          }}
+          onClick={() => router.push("/generator")}
         >
           <Sparkles className="w-3.5 h-3.5" />
           <span>Sinh bài mới</span>

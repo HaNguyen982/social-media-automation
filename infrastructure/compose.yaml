@@ -1,0 +1,107 @@
+name: social-media-automation-laptop
+
+services:
+  frontend:
+    build:
+      context: ../frontend
+      args:
+        NEXT_PUBLIC_USE_MOCK: "false"
+    environment:
+      ADMIN_PUBLIC_ORIGIN: ${ADMIN_PUBLIC_ORIGIN:-}
+      ADMIN_SECRET: ${ADMIN_SECRET:?Set ADMIN_SECRET}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      INTERNAL_BACKEND_URL: http://backend:3000
+      N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:-}
+      N8N_WF01_WEBHOOK_URL: ${N8N_WF01_WEBHOOK_URL:-}
+      N8N_WF03_WEBHOOK_URL: ${N8N_WF03_WEBHOOK_URL:-}
+      N8N_WF01_KNOWLEDGE_ENABLED: ${N8N_WF01_KNOWLEDGE_ENABLED:-false}
+      N8N_INTERNAL_URL: http://n8n:5678
+      N8N_READ_API_KEY: ${N8N_READ_API_KEY:-}
+      N8N_WF04_ID: ${N8N_WF04_ID:-}
+    ports:
+      - "127.0.0.1:${FRONTEND_HOST_PORT:-13000}:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+    networks: [app]
+
+  backend:
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    build:
+      context: ../backend
+    environment:
+      PORT: "3000"
+      N8N_WF01_WEBHOOK_URL: ${N8N_WF01_WEBHOOK_URL:-}
+      N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:-}
+      MEDICAL_REVIEWER_ID: ${MEDICAL_REVIEWER_ID:-}
+      MEDICAL_REVIEWER_KEY_SHA256: ${MEDICAL_REVIEWER_KEY_SHA256:-}
+      MEDIA_ROOT: /app/var/media
+      MEDIA_OLLAMA_URL: ${MEDIA_OLLAMA_URL:-}
+      MEDIA_OLLAMA_MODEL: ${MEDIA_OLLAMA_MODEL:-qwen2.5:3b}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      MONGODB_URI: ${MONGODB_URI:?Set MONGODB_URI for the laptop mongodb service}
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    volumes:
+      - media_data:/app/var/media
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    networks: [app, data]
+
+  mongodb:
+    image: mongo:7.0
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:?Set MONGO_INITDB_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:?Set MONGO_INITDB_ROOT_PASSWORD}
+    volumes:
+      - mongodb_data:/data/db
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet --host mongodb --authenticationDatabase admin
+          --username "$${MONGO_INITDB_ROOT_USERNAME}"
+          --password "$${MONGO_INITDB_ROOT_PASSWORD}"
+          --eval 'quit(db.runCommand({ping: 1}).ok ? 0 : 1)'
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    networks: [data]
+
+  n8n:
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    image: docker.n8n.io/n8nio/n8n:2.46.7
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      GENERIC_TIMEZONE: Asia/Ho_Chi_Minh
+      N8N_EDITOR_BASE_URL: "http://localhost:${N8N_HOST_PORT:-15678}/"
+      WEBHOOK_URL: "http://localhost:${N8N_HOST_PORT:-15678}/"
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?Set N8N_ENCRYPTION_KEY}
+    ports:
+      - "127.0.0.1:${N8N_HOST_PORT:-15678}:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+    networks: [app]
+
+networks:
+  app:
+  data:
+    internal: true
+
+volumes:
+  mongodb_data:
+  n8n_data:
+  media_data:

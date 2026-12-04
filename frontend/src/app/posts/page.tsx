@@ -7,9 +7,8 @@ export const dynamic = "force-dynamic";
 
 export default async function PostsPage() {
   await requireAdminPage("/posts");
-  try {
-    return <PostsManager initialPosts={await serverRequest<ContentItem[]>("/contents")} initialError={null} />;
-  } catch {
-    return <PostsManager initialPosts={[]} initialError="Không đọc được bài viết từ Backend." />;
-  }
+  const result = await serverRequest<ContentItem[]>("/contents").then(
+    data => ({ data, error: null }), () => ({ data: [], error: "Không đọc được bài viết từ Backend." }),
+  );
+  return <PostsManager initialPosts={result.data} initialError={result.error} />;
 }

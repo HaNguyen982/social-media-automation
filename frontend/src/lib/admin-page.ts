@@ -5,6 +5,6 @@ import { ADMIN_COOKIE_NAME, getAdminSecret, verifySessionToken } from "@/lib/adm
 
 export async function requireAdminPage(path: string) {
   const secret = getAdminSecret();
-  const token = cookies().get(ADMIN_COOKIE_NAME)?.value;
+  const token = (await cookies()).get(ADMIN_COOKIE_NAME)?.value;
   if (!secret || !token || !(await verifySessionToken(token, secret)).valid) redirect(`/login?from=${encodeURIComponent(path)}`);
 }
