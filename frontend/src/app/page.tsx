@@ -1,22 +1,39 @@
-import { contentsService } from "@/services/contents.service";
-import { MOCK_PUBLICATION_TREND } from "@/data/mock/mock-metrics";
-import { MOCK_WORKFLOWS } from "@/data/mock/mock-workflows";
-import { MOCK_ACTIVITIES } from "@/data/mock/mock-logs";
+import { history, workflowStatuses } from "@/lib/operations";
+import { serverRequest } from "@/lib/server-api-client";
+import { requireAdminPage } from "@/lib/admin-page";
 import { MetricsOverview, MetricItem } from "@/components/dashboard/metrics-overview";
 import { TrendChart } from "@/components/dashboard/trend-chart";
 import { WorkflowStatusCard } from "@/components/dashboard/workflow-status-card";
 import { RecentPostsCard } from "@/components/dashboard/recent-posts-card";
 import { ActivityFeed } from "@/components/dashboard/activity-feed";
 import { QuickActions } from "@/components/dashboard/quick-actions";
-import { ContentStatus } from "@/types/content";
-import { Sparkles, RefreshCw, AlertCircle, Server } from "lucide-react";
+import { ContentItem, ContentStatus } from "@/types/content";
+import { ActivitySummaryItem } from "@/types/dashboard";
+import { RefreshCw, AlertCircle } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  const { data: contents, error: apiError } = await contentsService.getContentsSafe();
+  await requireAdminPage("/");
+  const [posts, events, workflows] = await Promise.allSettled([
+    serverRequest<ContentItem[]>("/contents"), history(), workflowStatuses(),
+  ]);
+  const contents = posts.status === "fulfilled" ? posts.value : [];
+  const apiError = posts.status === "rejected";
+  const day = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit" });
+  const trend = Array.from({ length: 7 }, (_, index) => {
+    const date = day.format(Date.now() - (6 - index) * 86400000);
+    const rows = contents.filter(row => Number.isFinite(Date.parse(row.createdAt)) && day.format(new Date(row.createdAt)) === date);
+    return { date, posts: rows.length, approved: rows.filter(row => row.reviewStatus === "HUMAN_APPROVED").length,
+      rejected: rows.filter(row => row.status === ContentStatus.REJECTED).length };
+  });
+  const activities: ActivitySummaryItem[] = events.status === "fulfilled" ? events.value.slice(0, 6).map(row => ({
+    id: row._id, timestamp: row.loggedAt, title: row.publishingMode === "SIMULATION" ? "Mô phỏng xuất bản" : "Sự kiện xuất bản",
+    description: row.logMessage, type: "publish", status: row.logStatus === "FAILED" ? "error" : "info",
+    userOrAgent: row.mediaId ? "Video" : "Bài viết",
+  })) : [];
 
   // Compute live KPIs strictly from real NestJS content records
   const totalContents = contents.length;
@@ -32,9 +49,6 @@ export default async function DashboardPage() {
   const totalApprovedAndPublished = approvedOnlyCount + publishedCount + publishingCount;
   const rejectedCount = contents.filter(
     (c) => c.status === ContentStatus.REJECTED
-  ).length;
-  const pendingCount = contents.filter(
-    (c) => c.status === ContentStatus.PENDING_REVIEW
   ).length;
   const medicalApprovedCount = contents.filter(
     (c) => c.medicalReview?.decision === "APPROVED"
@@ -122,10 +136,6 @@ export default async function DashboardPage() {
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
             Bảng Điều Khiển Tổng Quan
-            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
-              <Server className="w-3 h-3" />
-              Kết Nối API Thật
-            </span>
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-1">
             Theo dõi bài viết từ đánh giá AI và duyệt biên tập đến xác minh y khoa và xuất bản.
@@ -161,13 +171,13 @@ export default async function DashboardPage() {
           <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
           <div className="space-y-1 text-xs">
             <h3 className="font-semibold text-sm">
-              Không thể kết nối đến NestJS Backend API (http://localhost:3000)
+              Không thể tải dữ liệu từ Backend
             </h3>
             <p className="text-rose-700 dark:text-rose-300">
-              Chi tiết lỗi: <code className="font-mono bg-rose-100 dark:bg-rose-900/50 px-1 py-0.5 rounded">{apiError}</code>
+              Kiểm tra Backend đang chạy và Frontend có thể truy cập API.
             </p>
             <p className="text-rose-700 dark:text-rose-300">
-              Vui lòng kiểm tra ứng dụng backend tại <code>/home/hanguyen/social-media-content-api</code> đang chạy cổng 3000.
+              Nếu chạy bằng Docker, kiểm tra <code>INTERNAL_BACKEND_URL</code> và mạng giữa hai dịch vụ. Nếu chạy trực tiếp trên máy, kiểm tra URL và cổng Backend.
             </p>
           </div>
         </div>
@@ -181,14 +191,14 @@ export default async function DashboardPage() {
 
       {/* Analytics & Workflow Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <TrendChart data={MOCK_PUBLICATION_TREND} />
-        <WorkflowStatusCard workflows={MOCK_WORKFLOWS} />
+        {apiError ? <p className="lg:col-span-2 text-sm text-muted-foreground">Không có dữ liệu biểu đồ khi Backend ngoại tuyến.</p> : <TrendChart data={trend} />}
+        <WorkflowStatusCard workflows={workflows.status === "fulfilled" ? workflows.value : []} />
       </div>
 
       {/* Recent Posts Queue & Real-time Activity Timeline */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <RecentPostsCard initialPosts={contents} />
-        <ActivityFeed activities={MOCK_ACTIVITIES} />
+        <ActivityFeed activities={activities} unavailable={events.status === "rejected"} />
       </div>
     </div>
   );

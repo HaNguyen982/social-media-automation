@@ -19,11 +19,12 @@ interface RouteContext {
 /**
  * Extract normalized subpath from route context params
  */
-function extractSubpath(context: RouteContext): string {
+function extractSubpath(context: RouteContext): string | null {
   const segments = context.params?.path;
   if (!segments || !Array.isArray(segments) || segments.length === 0) {
-    return "";
+    return null;
   }
+  if (segments.some(segment => !/^[a-z\d-]{1,100}$/i.test(segment))) return null;
   return segments.join("/");
 }
 
@@ -34,6 +35,7 @@ function extractSubpath(context: RouteContext): string {
  */
 export async function GET(request: NextRequest, context: RouteContext) {
   const subpath = extractSubpath(context);
+  if (!subpath) return NextResponse.json({ message: "Đường dẫn API không hợp lệ." }, { status: 404 });
 
   if (isSensitiveEndpoint(subpath)) {
     return NextResponse.json(
@@ -86,6 +88,7 @@ async function handleMutatingRequest(
   context: RouteContext
 ) {
   const subpath = extractSubpath(context);
+  if (!subpath) return NextResponse.json({ message: "Đường dẫn API không hợp lệ." }, { status: 404 });
 
   // 1. Block sensitive endpoints unconditionally
   if (isSensitiveEndpoint(subpath)) {

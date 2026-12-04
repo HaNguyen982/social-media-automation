@@ -15,6 +15,11 @@ export class PublishingLogsService {
     private readonly publishingLogModel: Model<PublishingLogDocument>,
   ) {}
 
+  history(mode?: string) {
+    const filter = mode === 'LIVE' || mode === 'SIMULATION' ? { publishingMode: mode } : {};
+    return this.publishingLogModel.find(filter).sort({ loggedAt: -1 }).limit(100).lean().exec();
+  }
+
   async create(data: {
     contentId: string;
     mediaId?: string;

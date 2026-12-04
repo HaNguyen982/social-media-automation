@@ -4,13 +4,20 @@ import {
   getAdminSecret,
   verifySessionToken,
 } from "@/lib/admin-auth";
+import { adminReturnPath } from "@/lib/redirect-path";
 
 export const config = {
   matcher: [
     "/posts/:path*",
-    "/posts",
     "/generator/:path*",
-    "/generator",
+    "/",
+    "/calendar",
+    "/knowledge",
+    "/media",
+    "/workflows",
+    "/accounts",
+    "/logs",
+    "/settings",
     "/login",
   ],
 };
@@ -19,8 +26,6 @@ export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const secret = getAdminSecret();
 
-  const isProtectedPage =
-    pathname.startsWith("/posts") || pathname.startsWith("/generator");
   const isLoginPage = pathname === "/login";
 
   let isAuthenticated = false;
@@ -32,7 +37,7 @@ export async function middleware(request: NextRequest) {
   }
 
   // 1. Unauthenticated users accessing protected write pages are redirected to /login
-  if (isProtectedPage && !isAuthenticated) {
+  if (!isLoginPage && !isAuthenticated) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("from", pathname);
     const response = NextResponse.redirect(loginUrl);
@@ -45,7 +50,7 @@ export async function middleware(request: NextRequest) {
 
   // 2. Already-authenticated users accessing /login are redirected to their destination or /posts
   if (isLoginPage && isAuthenticated) {
-    const from = request.nextUrl.searchParams.get("from") || "/posts";
+    const from = adminReturnPath(request.nextUrl.searchParams.get("from"));
     const redirectUrl = new URL(from, request.url);
     return NextResponse.redirect(redirectUrl);
   }

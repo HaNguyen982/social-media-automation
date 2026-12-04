@@ -18,7 +18,7 @@ export const SENSITIVE_ENDPOINTS = [
 ] as const;
 
 export function isAdminReadEndpoint(path: string): boolean {
-  return /^(?:schedules|knowledge|media|operations|publishing-history)(?:\/|$)/i.test(path);
+  return /^(?:contents|schedules|knowledge|media|publishing-history)(?:\/|$)/i.test(path);
 }
 
 export function isSensitiveEndpoint(path: string): boolean {
@@ -145,11 +145,12 @@ export async function serverRequest<T>(
   }
 
   if (!response.ok) {
+    const text = await response.text();
     let errorData: unknown;
     try {
-      errorData = await response.json();
+      errorData = JSON.parse(text);
     } catch {
-      errorData = await response.text();
+      errorData = null;
     }
     throw new ServerApiError(
       response.status,

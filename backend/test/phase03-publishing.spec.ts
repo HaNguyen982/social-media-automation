@@ -172,6 +172,9 @@ describeWithMongo('Phase 03 with fresh MongoDB and an offline publishing provide
     const simulate = () => api().post(base + '/simulate').set('x-api-key', serviceKey);
     expect((await Promise.all([simulate(), simulate()])).map(({ status }) => status).sort((a, b) => a - b)).toEqual([201, 409]);
     expect(await logs.countDocuments({ mediaId: media._id, logStatus: 'SIMULATED' })).toBe(1);
+    await api().get('/api/publishing-history').expect(401);
+    await api().get('/api/publishing-history?mode=SIMULATION').set('x-api-key', serviceKey).expect(200)
+      .expect(({ body }) => expect(body).toEqual(expect.arrayContaining([expect.objectContaining({ mediaId: media._id, logStatus: 'SIMULATED' })])));
     expect((await model.findById(articleReady._id).lean())?.status).toBe('APPROVED');
   });
 

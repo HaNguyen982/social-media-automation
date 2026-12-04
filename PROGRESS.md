@@ -128,3 +128,9 @@ Candidate đã sửa chạy PASS qua n8n 2.46.7 với SQLite tạm, HTTP stub v�
 Phase 05 `e16f9e7` đã push và đối chiếu GitHub. API video sử dụng nội dung đủ điều kiện, Ollama khi cấu hình hoặc trích bài có nhãn, eSpeak tiếng Việt và FFmpeg. Template tự vẽ bằng FFmpeg, có phụ đề SRT theo độ dài từng đoạn WAV, bản MP4 preview/tải trong phiên quản trị. Reviewer xác thực từ Backend duyệt revision video riêng. Mô phỏng yêu cầu cả phiên bản bài và video hợp lệ, có chống log trùng.
 
 Jest/MongoDB tạm PASS 28/28 với FFmpeg/eSpeak thật, Ollama stub và provider xuất bản cô lập. Nghiệm thu provider video thật chờ quyền, media hosting và Fanpage thử. Bước tiếp theo là bỏ dữ liệu mock ở dashboard và nối lịch sử thực tế.
+
+### Phase 07 — Dashboard, lịch sử và trạng thái vận hành
+
+Phase 06 `2470a9a` đã push và đối chiếu GitHub. Dashboard lấy dữ liệu từ API, biểu đồ nhóm theo ngày tạo, nhật ký phân biệt mô phỏng và gửi thật. Các trang quản trị truy vấn lịch sử, đối soát, cấu hình và trạng thái n8n. Lịch sử, dữ liệu nội dung và media proxy yêu cầu xác thực. Luồng đăng nhập chỉ chuyển hướng nội bộ.
+
+PASS 28/28 Jest, build Next.js, lint và smoke Next.js qua stub HTTP với login, CSRF, GET bảo vệ và lý do thiếu xác minh. Audit npm phát hiện advisories Mongoose và Next/PostCSS. Xử lý bản vá trong Phase 08 trước chuẩn bị deploy công khai.

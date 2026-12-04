@@ -134,3 +134,7 @@ T05-01 Jest/MongoDB cô lập PASS. API yêu cầu key, chỉ lưu URL HTTPS, ch
 | T06-02 | PASS với Ollama stub và binary TTS thử bị thiếu. Kịch bản mang nhãn OLLAMA, video FAILED có giai đoạn lỗi. |
 
 Suite Backend dùng `PHASE06_TEST_TTS` và `PHASE06_TEST_FFMPEG` trỏ binary tuyệt đối trong môi trường thử. Nếu thiếu một binary, Jest skip T06-01. Không dùng dữ liệu bệnh nhân hoặc provider thật.
+
+## Smoke Frontend Phase 07
+
+PASS `python3 scripts/test_mvp_frontend.py PATH_NEXT_BUILD` qua Next production build với stub loopback. GET dữ liệu và media cần xác thực, tick nội bộ bị chặn từ browser, sai Origin trả 403, dashboard/Posts/Logs/Workflows render dữ liệu đã kiểm chứng từ response của stub. Jest xác nhận API lịch sử cần quyền và lọc đúng mode mô phỏng.
