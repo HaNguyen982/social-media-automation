@@ -207,4 +207,5 @@ Backend bind-host diff sau đó đã được kiểm chứng qua WF01/WF04 n8n f
 - **Test:** isolated Mongo PoC HTTP integration 7/7 PASS; toàn Backend Jest 4 suites passed, 27 passed/4 skipped; gateway stub 1/1 PASS; Backend build PASS; Compose parse PASS; workflow static structural checks PASS. Backend lint exit 0, có 3 warning cũ trong WF03 fixture/test, không thuộc code PoC.
 - **External evidence:** Muse Cloud chưa được kết nối; khả năng polling/scheduled execution, multipart uploads, TTS/image/video generation chưa xác minh. Facebook/Buffer và runtime n8n không được gọi.
 - **Git:** branch `codex/mvp-development`, base HEAD `9ee14fdf16392c753915a134cc46a95145c9172d`; worktree ban đầu có `scripts/test_mvp_n8n.py` untracked và được giữ nguyên.
-- **Trạng thái:** source PoC và local acceptance đã sẵn sàng cho external test có operator approval. Chưa bật tunnel, chưa import WF05 và chưa push cho tới khi final diff/secret scan xong.
+- **Git checkpoint:** `2522d0abe3d2603502d6501afe6b51e81fa3b7d0` (`feat(muse): add isolated content generation PoC`) đã push lên `origin/codex/mvp-development`; remote SHA khớp local.
+- **Trạng thái:** source PoC và local acceptance đã sẵn sàng cho external test có operator approval. Tunnel chưa bật; WF05 chưa import/chạy. `scripts/test_mvp_n8n.py` là untracked thay đổi có trước, được giữ nguyên.
