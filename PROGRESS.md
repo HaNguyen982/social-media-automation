@@ -166,3 +166,5 @@ Mốc tiếp theo: hoàn tất audit source/diff và tiến tới các cổng de
 - `a9daf8c` — Ghi regression 30/30 và cập nhật W01/W04 evidence. Push thành công, remote SHA khớp.
 - Các test trên đều chạy bằng dịch vụ/credential/provider fixture cô lập; không có live publish, n8n runtime mutation hoặc MongoDB production write.
 - Worktree còn `scripts/test_mvp_n8n.py` chưa theo dõi, giữ riêng vì WF02 form E2E BLOCKED tại dòng 249; không nằm trong commit. `backend/src/main.ts` còn diff explicit bind host, build PASS nhưng chưa có test hành vi riêng; chưa stage.
+
+Backend bind-host diff sau đó đã được kiểm chứng qua WF01/WF04 n8n fixture: NestJS khởi động với `HOST=127.0.0.1`, readiness/API đều truy cập được qua loopback. `npm run build` cũng PASS. Chỉ `scripts/test_mvp_n8n.py` chứa workflow E2E chưa commit ở worktree hiện tại.
