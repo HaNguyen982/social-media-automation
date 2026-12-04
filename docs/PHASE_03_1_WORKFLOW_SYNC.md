@@ -1,20 +1,18 @@
-# PHASE 03.1 — CORRECTED CANDIDATE READY FOR UPDATE
+# PHASE 03.1 — OPERATOR-CONFIRMED WF03 DRAFT UPDATE
 
-## Cổng hiện tại — Candidate đã sửa
+## Kết quả thao tác runtime
 
-Người vận hành xác nhận authenticated reconciliation trả **`NOT_APPLIED`**. WF03 `sb3fWNQ16evIvHbv` vẫn ở revision `3e5fab6f-85f1-419b-abf9-2750e2cb3103`, `active=false`, `activeVersionId=null`, `archived=false`. Cấu hình khớp snapshot rollback. Graph runtime cũ vẫn có đường LIVE, nên giữ WF03 unpublished. WF01/WF02 active với revision và chỉ số đối chiếu khớp mốc trước. Đã đóng lần cập nhật thất bại mà không rollback.
+Người vận hành xác nhận helper đã gửi đúng một `PUT /api/v1/workflows/sb3fWNQ16evIvHbv`, nhận HTTP 200 và GET hậu kiểm khớp candidate SIMULATION-only. Revision draft mới `7b905ba6-e39a-4c8b-a113-0250e17a4f68`; WF03 vẫn unpublished. Đây là bằng chứng do người vận hành cung cấp; không lặp PUT và không publish/activate.
 
-Candidate đã sửa là `/tmp/sma-wf03-preflight-xz08kjn0/wf03.draft.put.json`, SHA-256 `377d61b8a875b0f09ba85c5ec882121c6b730880274b3b84fc53e2ffdd721d79`, file `0600`, thư mục `0700`. Thay đổi duy nhất là bỏ thuộc tính `description: null`. Đã kiểm tra toàn bộ constraint được khai báo trong Swagger 1.1.1 với `jsonschema` 4.10.3 sẵn có trên host. Node ID, webhook, credential reference, URL, settings, node parameters và connections giống chính xác candidate đã rà. Một trigger bật tới được 16 node. Ba HTTP node tới được chỉ đọc nội dung hoặc ghi simulation log. Cạnh LIVE vẫn ngắt ngay cả khi ép mode.
+Candidate `/tmp/sma-wf03-preflight-xz08kjn0/wf03.draft.put.json` SHA-256 `377d61b8a875b0f09ba85c5ec882121c6b730880274b3b84fc53e2ffdd721d79`, mode `0600`. Rollback snapshot `/tmp/sma-wf03-rollback-mg0siohn/wf03.before.json` SHA-256 `43970706c5e2b2ee5baf9766c8b6dbad20f8b5a9ef6a981f3251cd0ad19c5dc8`, mode `0600`. Cả hai checksum và quyền file đã được kiểm tra độc lập. Snapshot được giữ nguyên; không rollback.
 
-Chỉ sau phê duyệt ghi draft riêng, lệnh cập nhật dự kiến là:
+Candidate đã chạy trong n8n cô lập: một log SIMULATED, 0 claim/publish/provider request; SQLite fixture restore cũng chạy simulation. Đây là kiểm chứng trên fixture, không phải execution runtime. Giữ WF03 unpublished cho tới khi có ủy quyền riêng.
 
-```bash
-cd ~/social-media-automation && ./scripts/phase03_1_workflow_sync.py --update-draft /tmp/sma-wf03-preflight-xz08kjn0/wf03.draft.put.json --sha256 377d61b8a875b0f09ba85c5ec882121c6b730880274b3b84fc53e2ffdd721d79
-```
+### Lịch sử trước khi cập nhật
 
-Helper đọc key ẩn qua `/dev/tty`, kiểm tra Swagger và dựng lại payload từ draft hiện tại. Người vận hành phải gõ chính xác `UPDATE sb3fWNQ16evIvHbv`. Helper lưu snapshot rollback mới, kiểm tra lại hash, revision và inactive state ngay trước PUT duy nhất với `publishIfActive=false`, rồi GET hậu kiểm. Nếu API từ chối, helper báo mã HTTP và chỉ in field path hoặc quy tắc validation đã lọc. Nó giữ snapshot và không retry. Giữ cửa sổ không có người sửa draft đồng thời. Publish và activate cần bước duyệt riêng.
+Lần guarded PUT trước đã được thử một lần nhưng hậu kiểm chưa xác nhận candidate. GET xác thực sau đó kết luận `NOT_APPLIED`, cấu hình khớp snapshot rollback và revision cũ là `3e5fab6f-85f1-419b-abf9-2750e2cb3103`. Candidate mới bỏ `description: null`, qua Swagger 1.1.1, graph check và 30/30 mock + 19/19 integration fixture. Lần cập nhật hiện tại ở trên là thao tác riêng đã được người vận hành xác nhận thành công.
 
-Mock/fixture **30/30 PASS** và candidate mới **19/19 Jest PASS** với MongoDB fixture và provider stub. Chưa gửi PUT, rollback, publish, activate hoặc gọi provider. [Chi tiết nghiệm thu](../TEST_PLAN.md#t031-03--candidate-đã-sửa-và-validation-đầy-đủ)
+Không có PUT, publish hay activation nào được thực hiện bởi phiên này. [Chi tiết nghiệm thu](../TEST_PLAN.md#t031-03--candidate-đã-sửa-và-validation-đầy-đủ)
 
 ## Lịch sử đối soát chỉ đọc
 

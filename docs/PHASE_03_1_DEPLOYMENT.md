@@ -1,8 +1,8 @@
-# PHASE 03.1 — READY FOR DEPLOYMENT APPROVAL
+# PHASE 03.1 — WF03 DRAFT ĐÃ CẬP NHẬT (OPERATOR-CONFIRMED)
 
-## Cổng hiện tại — CORRECTED CANDIDATE READY FOR UPDATE
+## Trạng thái hiện tại
 
-Người vận hành xác nhận authenticated reconciliation `NOT_APPLIED`. WF03 giữ revision cũ và unpublished, draft khớp snapshot rollback. Đã đóng lần PUT trước mà không rollback. Candidate mới chỉ bỏ `description: null`, đã qua Swagger 1.1.1 và bộ kiểm thử cô lập. Lệnh guarded update nằm trong runbook đồng bộ và chỉ được thực hiện sau phê duyệt ghi draft riêng. WF03 runtime cũ vẫn có đường LIVE, nên giữ unpublished. [Lệnh và tiêu chí đối chiếu](PHASE_03_1_WORKFLOW_SYNC.md#cổng-hiện-tại--candidate-đã-sửa)
+Người vận hành xác nhận guarded draft update đã thành công, revision `7b905ba6-e39a-4c8b-a113-0250e17a4f68`, WF03 vẫn unpublished. Không lặp PUT. Runtime engine chưa chạy workflow này; test engine fixture PASS. [Bằng chứng cập nhật](PHASE_03_1_WORKFLOW_SYNC.md)
 
 ## Bằng chứng n8n bổ sung sau triển khai
 
@@ -15,6 +15,35 @@ Authenticated preflight tiếp theo đã PASS theo báo cáo của người vậ
 Người vận hành xác nhận image Backend và Frontend đã được build/cập nhật; Backend container ở trạng thái Healthy; Frontend phục vụ tại `127.0.0.1:13000`; Health API Backend HTTP 200; Contents API HTTP 200 với 16 bài. Các response có `publishingEligibility` và `contentRevision`; UI hiển thị đủ 16 bài, tách riêng AI assessment, editorial approval và medical verification. WF03 Dynamic vẫn unpublished; pending n8n executions bằng 0 trước deployment. Đây là bằng chứng người vận hành báo cáo, không phải phép đo Docker/API độc lập của phiên hiện tại. WF02 form, lịch runtime, provider thật và kết quả đăng không được suy ra từ các kiểm tra này.
 
 Rollback được người vận hành báo cáo sẵn sàng: tag Backend/Frontend `pre-phase03`, MongoDB archive và n8n SQLite backup; SQLite integrity OK, backup chứa 5 workflow và 5 credentials. Chưa thực hiện rollback hoặc restore trong checkpoint này.
+
+## Bằng chứng guarded WF03 draft update
+
+Người vận hành xác nhận `PUT /api/v1/workflows/sb3fWNQ16evIvHbv` trả HTTP 200; revision draft `7b905ba6-e39a-4c8b-a113-0250e17a4f68`; payload khớp candidate SIMULATION-only và WF03 vẫn unpublished. Đây là bằng chứng do người vận hành cung cấp. Không lặp PUT hoặc thực thi runtime workflow.
+
+Rollback snapshot: `/tmp/sma-wf03-rollback-mg0siohn/wf03.before.json`, SHA-256 `43970706c5e2b2ee5baf9766c8b6dbad20f8b5a9ef6a981f3251cd0ad19c5dc8`. Checksum và mode `0600` đã được xác minh read-only. Không rollback.
+
+## Lệnh cutover Backend/Frontend đã chuẩn bị
+
+Chưa chạy. Operator chỉ thực hiện trong maintenance window sau khi xác nhận hai tag rollback `social-media-automation-laptop-{backend,frontend}:pre-phase03` vẫn tồn tại. Lệnh chỉ build/recreate Backend và Frontend; `--no-deps` cùng danh sách service tường minh giữ MongoDB/n8n nguyên trạng. Không chạy workflow hoặc gọi Buffer/Facebook.
+
+```bash
+cd /home/hanguyen/social-media-automation && set -euo pipefail
+dc=(sudo docker compose --env-file infrastructure/.env -f infrastructure/compose.yaml)
+mongo_before="$("${dc[@]}" ps --all --quiet mongodb)"; n8n_before="$("${dc[@]}" ps --all --quiet n8n)"
+test -n "$mongo_before" && test -n "$n8n_before"
+sudo docker image inspect social-media-automation-laptop-backend:pre-phase03 >/dev/null
+sudo docker image inspect social-media-automation-laptop-frontend:pre-phase03 >/dev/null
+"${dc[@]}" build backend frontend
+"${dc[@]}" up -d --no-deps --force-recreate backend frontend
+for service in backend frontend; do id="$("${dc[@]}" ps --all --quiet "$service")"; test -n "$id"; for i in $(seq 1 30); do state="$(sudo docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$id")"; test "$state" = healthy && break; test "$state" != unhealthy && test "$state" != exited; sleep 2; done; test "$(sudo docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$id")" = healthy; done
+test "$("${dc[@]}" ps --all --quiet mongodb)" = "$mongo_before"
+test "$("${dc[@]}" ps --all --quiet n8n)" = "$n8n_before"
+curl --fail --silent --show-error http://127.0.0.1:13000/login -o /dev/null
+curl --fail --silent --show-error http://127.0.0.1:13000/api/backend/health -o /dev/null
+"${dc[@]}" ps --all backend frontend mongodb n8n
+```
+
+Rollback nếu health gate lỗi: dừng publish và chạy `sudo docker image tag social-media-automation-laptop-backend:pre-phase03 social-media-automation-laptop-backend:latest` cùng lệnh tương ứng Frontend, sau đó `sudo docker compose --env-file infrastructure/.env -f infrastructure/compose.yaml up -d --no-deps --no-build --pull never --force-recreate backend frontend`. Không rollback MongoDB/n8n. Chưa xác minh Docker daemon trong phiên này; các lệnh cần quyền sudo của operator.
 
 ## Kiểm tra trước triển khai
 
