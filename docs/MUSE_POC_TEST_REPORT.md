@@ -39,7 +39,7 @@ Fixture `mongod` lấy từ môi trường test cô lập đã có trong `/tmp`;
 - Gateway allowlist/stub: **1/1 PASS**.
 - Backend build: **PASS**.
 - Backend lint: **PASS với cảnh báo**; 3 cảnh báo nằm trong fixture/test hiện hữu, không thuộc module PoC (ghi lại lệnh và trạng thái cuối trong `PROGRESS.md`).
-- WF05 JSON, node/credential mapping, graph link, inactive và không có provider/publish node: **PASS tĩnh**.
+- WF05 JSON, HTTP auth type, graph link, inactive, không mang credential ID runtime và không có provider/publish node: **PASS tĩnh**.
 - Compose `config --quiet`: **PASS**, không khởi chạy service.
 
 ## Phân biệt bằng chứng

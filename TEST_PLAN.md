@@ -197,3 +197,15 @@ node --test scripts/muse-poc-gateway.test.mjs
 ```
 
 Kết quả lần chạy Phase A: PoC E2E 7/7 PASS; toàn bộ backend 4 suites passed, 27 passed/4 skipped; gateway 1/1 PASS. Runtime Muse và workflow n8n chưa chạy. Bằng chứng chi tiết tại [MUSE_POC_TEST_REPORT.md](MUSE_POC_TEST_REPORT.md).
+
+## Muse Phase B — isolated external acceptance (chưa chạy)
+
+| ID | Ca | Tiêu chí PASS | Hiện trạng |
+|---|---|---|---|
+| B1 | ARTICLE tiếng Việt | 300–500 từ, title/body/hashtags JSON, job COMPLETED, result GET khớp; không tạo Content/publish | NOT RUN; Muse auth chưa xác minh |
+| B2 | ARTICLE_WITH_IMAGE | AI image thật, upload multipart ≤12 MiB, lưu persistent, FFmpeg decode exit 0 và mở ảnh được | NOT RUN |
+| B3 | VIDEO | ~30s, 9:16 1080x1920, narration/subtitle burned-in, ≤4 visual; ffprobe và full decode pass | NOT RUN; source hiện chỉ check `ftyp` |
+| B4 | Muse schedule | Tối đa một job/run, thử sau manual B1–B3, ghi quota UI trước/sau; không tạo schedule trong prep | NOT RUN / chưa được phép tạo |
+| B5 | WF05 n8n test | Một workflow execution tạo 1 job, status GET lấy COMPLETED và result; n8n test credentials/SQLite riêng | NOT RUN; export chưa import |
+
+Chạy trong Compose project riêng `sma-muse-poc-test`; MongoDB và media volumes độc lập. Không dùng production `.env`, backend host port, Mongo host port, Facebook/Buffer hoặc WF01–WF04. Quick Tunnel chỉ trỏ `127.0.0.1:13002` (gateway route allowlist). Operator approval và Docker inventory là cổng trước khi khởi chạy. Runbook: [MUSE_PHASE_B_PREPARATION.md](docs/MUSE_PHASE_B_PREPARATION.md).

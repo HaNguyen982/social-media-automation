@@ -2,7 +2,7 @@
 
 ## Mục tiêu và trạng thái
 
-PoC kiểm tra mô hình Muse chủ động gọi API qua HTTPS tunnel: n8n tạo job và lưu vào MongoDB; Muse agent lấy job, gửi kết quả về Backend; media được lưu trong volume hiện có. Không có API Muse, không gọi Meta Model API, không tự đăng nội dung. Đây là integration scaffold **mặc định tắt**, không phải xác nhận Muse Cloud thực sự có đủ khả năng HTTP, TTS, tạo hình hay render video.
+PoC kiểm tra mô hình Muse chủ động gọi API qua HTTPS tunnel: n8n tạo job và lưu vào MongoDB; Muse agent lấy job, gửi kết quả về Backend; media dùng storage volume. Không có API Muse, không gọi Meta Model API, không tự đăng nội dung. Đây là integration scaffold **mặc định tắt**, không phải xác nhận Muse Cloud thực sự có đủ khả năng HTTP, TTS, tạo hình hay render video. External test phải dùng Compose project và database/media volumes cô lập trong `compose.muse-poc-test.yaml`, không bật gateway profile ở production Compose.
 
 Thành phần mới: `backend/src/muse-poc/`, `scripts/muse-poc-gateway.mjs`, workflow export `n8n_workflow/WF05-Muse-Content-Generation-POC.json`. Tính năng cần `MUSE_POC_ENABLED=true` mới nhận request. Module không được quyền duyệt y khoa hoặc chuyển nội dung sang publishing.
 
@@ -33,9 +33,9 @@ Gateway chỉ forward POST tới `/api/muse/jobs/claim` hoặc `/api/muse/jobs/{
 ## Cấu hình khi được operator cho phép thử bên ngoài
 
 - `MUSE_POC_ENABLED=true` bật riêng các route Muse.
-- `MUSE_AGENT_TOKEN_SHA256` là SHA-256 của token ngẫu nhiên đủ mạnh. Token gốc chỉ được lưu trong secret manager/credential store của agent, không ở `.env`, Git, command history hoặc log.
+- `MUSE_AGENT_TOKEN_SHA256` là SHA-256 của token ngẫu nhiên đủ mạnh. Trong test harness, token gốc được giữ ở file riêng mode 0600 để operator nhập vào secure credential store nếu Muse hỗ trợ; không lưu token gốc ở Backend env, Git, command history hoặc log.
 - Backend nội bộ tạo/đọc job bằng `INTERNAL_API_KEY` hiện có; không cấp key này cho Muse.
-- Workflow WF05 dùng mapping credential nội bộ đã thấy trong export WF01. Khi import phải đối chiếu credential hiện có; không đưa credential value vào export.
+- Workflow WF05 chỉ khai báo loại xác thực `httpHeaderAuth`; export không mang credential ID hoặc value của runtime. Khi import vào n8n test, tạo credential test riêng cho header `x-api-key` và map cho hai HTTP Request node.
 - Dùng upload tối đa 12 MiB cho ảnh, 100 MiB cho MP4. File được xác định bằng magic bytes, tên lưu do server sinh ngẫu nhiên, mode 0600; thư mục 0700.
 
 Các biến PoC trong Compose được nối vào Backend nhưng giá trị mặc định vẫn `false`/rỗng. Không sửa `.env` runtime, không bật service hoặc tunnel trong Phase A.

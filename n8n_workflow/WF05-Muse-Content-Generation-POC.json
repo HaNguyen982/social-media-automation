@@ -68,12 +68,6 @@
         "options": {
           "timeout": 15000
         }
-      },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "lCrttaVO0mZoiSRS",
-          "name": "Header Auth account 3"
-        }
       }
     },
     {
@@ -86,7 +80,7 @@
         0
       ],
       "parameters": {
-        "amount": 15,
+        "amount": 60,
         "unit": "seconds"
       }
     },
@@ -106,12 +100,6 @@
         "genericAuthType": "httpHeaderAuth",
         "options": {
           "timeout": 15000
-        }
-      },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "lCrttaVO0mZoiSRS",
-          "name": "Header Auth account 3"
         }
       }
     },
@@ -145,6 +133,24 @@
               "name": "expectedOutput",
               "value": "={{ $json.expectedOutput }}",
               "type": "string"
+            },
+            {
+              "id": "c390c419-329a-47b5-bc52-4e933886cbcd",
+              "name": "result",
+              "value": "={{ $json.result || {} }}",
+              "type": "object"
+            },
+            {
+              "id": "f281a4e8-3575-483a-8fef-5fd5615cf2bb",
+              "name": "media",
+              "value": "={{ $json.media || {} }}",
+              "type": "object"
+            },
+            {
+              "id": "70b35c44-c2f8-45d9-830c-3b8238fd3e6d",
+              "name": "error",
+              "value": "={{ $json.error || {} }}",
+              "type": "object"
             }
           ]
         },

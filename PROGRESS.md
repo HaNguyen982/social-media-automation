@@ -209,3 +209,15 @@ Backend bind-host diff sau đó đã được kiểm chứng qua WF01/WF04 n8n f
 - **Git:** branch `codex/mvp-development`, base HEAD `9ee14fdf16392c753915a134cc46a95145c9172d`; worktree ban đầu có `scripts/test_mvp_n8n.py` untracked và được giữ nguyên.
 - **Git checkpoint:** `2522d0abe3d2603502d6501afe6b51e81fa3b7d0` (`feat(muse): add isolated content generation PoC`) đã push lên `origin/codex/mvp-development`; remote SHA khớp local.
 - **Trạng thái:** source PoC và local acceptance đã sẵn sàng cho external test có operator approval. Tunnel chưa bật; WF05 chưa import/chạy. `scripts/test_mvp_n8n.py` là untracked thay đổi có trước, được giữ nguyên.
+
+# Muse Integration — Phase B preparation (2026-12-04)
+
+- **Git/source:** Phase A commit hiện hành `0c068a3f4cbe1eab9912c119d2de5f28d740fc2a`; worktree Phase B có thay đổi chuẩn bị chưa checkpoint. Không thay đổi WF01–WF04 runtime.
+- **Isolated runtime:** thêm `infrastructure/compose.muse-poc-test.yaml` với MongoDB/media/n8n volumes và internal network riêng. Backend/Mongo không publish host ports; n8n/gateway loopback only. Compose config kiểm tra trong bộ nhớ PASS; chưa tạo/recreate container.
+- **Secrets:** chạy `scripts/prepare_muse_poc_test_env.sh`; token 256-bit, raw token file riêng 0600, Backend chỉ nhận SHA-256; `.env` và token hash-match/mode checks PASS. Secret files bị gitignore và không được commit/in ra output.
+- **Tunnel:** `cloudflared` không cài. Quick Tunnel có thể dùng miễn phí cho test nếu operator phê duyệt; gateway test duy nhất là đích `127.0.0.1:13002`. Chưa cài/bật tunnel.
+- **Muse capabilities:** Meta public Connector Guidelines yêu cầu submit/review; secure arbitrary custom API credential và multipart file upload trong tài khoản hiện tại chưa được chứng minh. Trạng thái connector auth/upload BLOCKED/UNKNOWN.
+- **Media acceptance:** upload MP4 source chỉ check `ftyp`; playable video chưa xác thực. Phase B yêu cầu ffprobe + full decode trong isolated Backend (Dockerfile cài ffmpeg/ffprobe).
+- **Runtime:** Docker inventory bị chặn bởi quyền `/var/run/docker.sock`; container/health/image/mount hiện thời NOT VERIFIED. Operator cần chạy lệnh read-only để tiếp tục.
+- **Test status:** secret helper syntax, permissions/hash, isolated Compose config PASS; Muse B1–B5, n8n runtime, cloud tunnel và publishing NOT RUN. Workflow WF05 vẫn inactive export; đã gỡ credential IDs runtime và bổ sung result/media/error fields.
+- **Next:** nhận Docker inventory output, kiểm tra Muse UI/plan có secure custom HTTP connector + multipart không; chỉ sau operator approval mới khởi chạy isolated core services, rồi lần lượt n8n/gateway. Không tạo Muse schedule trong Phase B prep.

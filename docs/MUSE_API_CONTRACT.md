@@ -55,7 +55,7 @@ Chỉ `ARTICLE` nhận JSON result. Cần `title` và `body` dạng string. Thà
 - `result`: JSON string; `ARTICLE_WITH_IMAGE` cần `title`, `body`; `VIDEO` cần `title`.
 - `file`: ảnh PNG/JPEG/WebP tối đa 12 MiB cho `ARTICLE_WITH_IMAGE`, hoặc MP4 tối đa 100 MiB cho `VIDEO`.
 
-Server kiểm tra magic bytes, bỏ qua tên file do client gửi, tạo tên ngẫu nhiên. Upload invalid trả 400; claim không còn hợp lệ trả 409. Media nằm ở `<MEDIA_ROOT>/muse-poc/<jobId>/<random>.<ext>`; response chỉ đưa filename/mime/size.
+Server kiểm tra magic bytes, bỏ qua tên file do client gửi, tạo tên ngẫu nhiên. Lưu ý kiểm tra MP4 hiện chỉ nhận diện chữ ký `ftyp`, chưa chứng minh file giải mã được; Phase B bắt buộc chạy ffprobe và decode thực tế. Upload invalid trả 400; claim không còn hợp lệ trả 409. Media nằm ở `<MEDIA_ROOT>/muse-poc/<jobId>/<random>.<ext>`; response chỉ đưa filename/mime/size.
 
 ## Ghi nhận thất bại — Muse agent
 
