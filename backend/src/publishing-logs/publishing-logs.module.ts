@@ -22,5 +22,6 @@ import { InternalApiKeyGuard } from '../auth/internal-api-key.guard';
   ],
   controllers: [PublishingLogsController],
   providers: [PublishingLogsService, InternalApiKeyGuard],
+  exports: [PublishingLogsService],
 })
 export class PublishingLogsModule {}

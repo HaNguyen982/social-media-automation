@@ -20,6 +20,9 @@ import { Content, ContentSchema, ContentStatus } from '../src/contents/schemas/c
 import { PublishingLogsController } from '../src/publishing-logs/publishing-logs.controller';
 import { PublishingLogsService } from '../src/publishing-logs/publishing-logs.service';
 import { PublishingLog, PublishingLogSchema } from '../src/publishing-logs/schemas/publishing-log.schema';
+import { ScheduledJob, ScheduledJobSchema } from '../src/scheduling/schedule.schema';
+import { SchedulingController } from '../src/scheduling/scheduling.module';
+import { SchedulingService } from '../src/scheduling/scheduling.service';
 import { runWf03, type Json } from './fixtures/wf03';
 
 const binary = process.env.PHASE03_TEST_MONGOD;
@@ -67,12 +70,13 @@ describeWithMongo('Phase 03 with fresh MongoDB and an offline publishing provide
     model = connection.model(Content.name, ContentSchema);
     logs = connection.model(PublishingLog.name, PublishingLogSchema);
     const module = await Test.createTestingModule({
-      controllers: [ContentsController, PublishingLogsController],
+      controllers: [ContentsController, PublishingLogsController, SchedulingController],
       providers: [
-        ContentsService, PublishingLogsService, InternalApiKeyGuard, MedicalReviewerGuard,
+        ContentsService, PublishingLogsService, SchedulingService, InternalApiKeyGuard, MedicalReviewerGuard,
         { provide: ConfigService, useValue: { get: (key: string) => config.get(key) } },
         { provide: getModelToken(Content.name), useValue: model },
         { provide: getModelToken(PublishingLog.name), useValue: logs },
+        { provide: getModelToken(ScheduledJob.name), useValue: connection.model(ScheduledJob.name, ScheduledJobSchema) },
       ],
     }).compile();
     app = module.createNestApplication();
@@ -128,6 +132,62 @@ describeWithMongo('Phase 03 with fresh MongoDB and an offline publishing provide
     const post = await editorial();
     return (await confirm(post)).body;
   }
+
+  it('T04-01 accepts an explicit timezone, rejects duplicate jobs and protects the tick', async () => {
+    const runAt = new Date(Date.now() + 600000).toISOString();
+    const payload = { kind: 'GENERATE', topic: '  Fixture scheduling ', runAt };
+    await api().post('/api/schedules').send(payload).expect(401);
+    await api().post('/api/schedules/run-due').expect(401);
+    const created = await api().post('/api/schedules').set('x-api-key', serviceKey).send(payload).expect(201);
+    await api().post('/api/schedules').set('x-api-key', serviceKey)
+      .send({ ...payload, topic: 'fixture scheduling', runAt: runAt.replace('Z', '+00:00') }).expect(409);
+    await api().delete(`/api/schedules/${created.body._id}`).set('x-api-key', serviceKey).expect(200);
+  });
+
+  it('T04-02 concurrent ticks simulate once and block content without medical verification', async () => {
+    const ready = await eligible();
+    const pending = await editorial();
+    const runAt = new Date(Date.now() + 600000).toISOString();
+    for (const post of [ready, pending]) {
+      await api().post('/api/schedules').set('x-api-key', serviceKey)
+        .send({ kind: 'PUBLISH', contentId: post._id, runAt }).expect(201);
+    }
+    const scheduler = app.get(SchedulingService);
+    const tick = new Date(Date.now() + 900000);
+    const results = (await Promise.all([scheduler.runDue(tick), scheduler.runDue(tick)])).flat();
+    expect(results).toHaveLength(2);
+    expect(results.map(({ status }) => status)).toEqual(expect.arrayContaining(['BLOCKED', 'SIMULATED']));
+    expect(await logs.countDocuments({ contentId: ready._id, logStatus: 'SIMULATED' })).toBe(1);
+    expect(await logs.countDocuments({ contentId: pending._id })).toBe(0);
+    const updated = await model.findById(ready._id).lean();
+    expect(updated?.status).toBe('APPROVED');
+    expect(updated?.publishingAttemptId).toBeFalsy();
+    expect(updated?.publishedAt).toBeFalsy();
+  });
+
+  it('T04-03 hands generation to the configured WF01 stub once', async () => {
+    const target = 'http://wf01.fixture.invalid/webhook/generate';
+    config.set('N8N_WF01_WEBHOOK_URL', target);
+    config.set('N8N_WEBHOOK_SECRET', 'fixture-only');
+    const dispatch = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 202 }));
+    try {
+      const scheduler = app.get(SchedulingService);
+      const runAt = new Date(Date.now() + 600000).toISOString();
+      await api().post('/api/schedules').set('x-api-key', serviceKey)
+        .send({ kind: 'GENERATE', topic: 'Fixture WF01', runAt }).expect(201);
+      const tick = new Date(Date.now() + 900000);
+      expect(await scheduler.runDue(tick)).toMatchObject([{ status: 'DISPATCHED' }]);
+      expect(await scheduler.runDue(tick)).toHaveLength(0);
+      expect(dispatch).toHaveBeenCalledTimes(1);
+      expect(dispatch).toHaveBeenCalledWith(target, expect.objectContaining({
+        method: 'POST', body: JSON.stringify({ topic: 'Fixture WF01' }), redirect: 'error',
+      }));
+    } finally {
+      dispatch.mockRestore();
+      config.delete('N8N_WF01_WEBHOOK_URL');
+      config.delete('N8N_WEBHOOK_SECRET');
+    }
+  });
 
   it('T03-01 preserves AI assessment and allows only one editorial decision under contention', async () => {
     const post = await article();

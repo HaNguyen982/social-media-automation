@@ -16,5 +16,6 @@ import { MedicalReviewerGuard } from '../auth/medical-reviewer.guard';
   ],
   controllers: [ContentsController],
   providers: [ContentsService, InternalApiKeyGuard, MedicalReviewerGuard],
+  exports: [ContentsService],
 })
 export class ContentsModule { }

@@ -111,3 +111,12 @@ Các ca chặn gồm từ chối xác nhận, đổi hash trong lúc chờ, file
 - **Tích hợp PASS 19/19**. Chạy T031-01 với `PHASE031_TEST_WF03_FIXTURE=/tmp/sma-wf03-preflight-xz08kjn0/wf03.draft.put.json` và MongoDB fixture. Payload yêu cầu LIVE vẫn chỉ ghi log. Khi test ép mode LIVE, candidate dừng tại mode gate. Không claim, callback cập nhật published hoặc gọi provider.
 
 Kết quả có phạm vi validation cục bộ, mock HTTP và graph fixture. PUT runtime và test trên engine n8n chưa chạy. [Runbook candidate mới](docs/PHASE_03_1_WORKFLOW_SYNC.md#cổng-hiện-tại--candidate-đã-sửa)
+# Kiểm thử lịch Phase 04
+
+| ID | Tiêu chí PASS | Bằng chứng |
+|---|---|---|
+| T04-01 | Yêu cầu không xác thực bị từ chối, cùng chủ đề và phút UTC chỉ tạo một job, chỉ hủy job đang chờ | Jest/MongoDB cô lập PASS |
+| T04-02 | Hai tick chỉ ghi một log mô phỏng, bài thiếu xác minh bị chặn và bài đủ điều kiện giữ nguyên trạng thái | Jest/MongoDB cô lập PASS |
+| T04-03 | Webhook WF01 nhận topic một lần, job báo đã chuyển yêu cầu | Jest với webhook stub PASS |
+
+Kiểm thử tick n8n và giao nhận webhook ở runtime phụ thuộc nhập WF04 với credential hệ đích. Trạng thái NOT RUN.

@@ -106,3 +106,9 @@ PASS 30/30 mock/fixture, gồm 27 ca cũ và 3 ca mới về schema lồng nhau 
 ## Sprint MVP tự chủ — checkpoint nền Phase 03
 
 Nhánh `codex/mvp-development` tạo từ `50761d3`, trùng ref `origin/main` khi kiểm tra GitHub. Đã chạy lại 30/30 mock Python, 22/22 Jest với MongoDB/stub cô lập, 1/1 test render, build NestJS và build Next.js tạm. Candidate WF03 vẫn đúng SHA-256. Bước ghi draft chờ người vận hành nhập credential qua terminal và xác nhận. Các phase độc lập tiếp tục trong nhánh development.
+
+### Phase 04 — Lập lịch tạo bài và mô phỏng xuất bản
+
+Checkpoint nền Phase 03 `14b3782` đã push và đối chiếu ref trên GitHub. Phase 04 thêm collection lịch, API đặt/hủy/đọc lịch, Calendar với giờ Việt Nam và export WF04 tick mỗi phút. Tick claim nguyên tử. Lịch xuất bản kiểm lại fingerprint và eligibility trên Backend rồi ghi log SIMULATION. Lịch tạo chỉ ghi đã chuyển yêu cầu khi WF01 tiếp nhận. Job có kết quả chưa rõ giữ trạng thái để đối chiếu.
+
+Jest với MongoDB tạm và webhook stub PASS 25/25. Build NestJS, TypeScript và lint Next.js PASS. WF04 chưa nhập hoặc chạy ở runtime. Bước giao nhận là cấu hình `N8N_WF01_WEBHOOK_URL` cho Backend và bind HTTP Header Auth của WF04 trong hệ đích khi được duyệt. Tiếp tục Phase 05 với API tri thức và provenance WF01.

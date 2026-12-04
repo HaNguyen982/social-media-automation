@@ -3,6 +3,7 @@ import {
   serverRequest,
   ServerApiError,
   isSensitiveEndpoint,
+  isAdminReadEndpoint,
   getInternalApiKey,
 } from "@/lib/server-api-client";
 import { validateAdminAuth, verifyCsrfOrigin } from "@/lib/admin-auth";
@@ -46,13 +47,17 @@ export async function GET(request: NextRequest, context: RouteContext) {
     );
   }
 
+  const adminRead = isAdminReadEndpoint(subpath);
+  if (adminRead && !(await validateAdminAuth(request)).authenticated) {
+    return NextResponse.json({ message: "Cần đăng nhập quản trị." }, { status: 401 });
+  }
   const search = request.nextUrl.search;
   const targetPath = subpath ? `${subpath}${search}` : search;
 
   try {
     const data = await serverRequest(targetPath, {
       method: "GET",
-      requiresApiKey: false,
+      requiresApiKey: adminRead,
     });
     return NextResponse.json(data);
   } catch (error: unknown) {

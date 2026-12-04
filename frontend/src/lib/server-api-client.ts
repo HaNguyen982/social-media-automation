@@ -14,7 +14,12 @@ export const SENSITIVE_ENDPOINTS = [
   "publish",
   "mark-manual-review",
   "publishing-logs",
+  "run-due",
 ] as const;
+
+export function isAdminReadEndpoint(path: string): boolean {
+  return /^(?:schedules|knowledge|media|operations|publishing-history)(?:\/|$)/i.test(path);
+}
 
 export function isSensitiveEndpoint(path: string): boolean {
   const normalized = path.toLowerCase().replace(/^\/+|\/+$/g, "");
