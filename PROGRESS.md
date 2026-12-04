@@ -149,10 +149,18 @@ Kiểm kê source: Phase 04–08 triển khai; unit/integration API, render vide
 
 Kiểm thử tiếp tục độc lập WF02: Backend Jest 4 suite, 29 PASS và 1 SKIP; Nest build PASS; oxlint exit 0 với 3 warning fixture/comparator. Frontend ESLint và `tsc --noEmit` PASS. Next production build trong `/tmp`, smoke qua HTTP stub PASS; Chrome xác nhận Calendar lưu/reload và Knowledge lọc `kind=DISEASE` + `tradition=WESTERN`, chỉ hiển thị fixture khớp. Thay đổi bộ lọc Knowledge có kiểm thử Jest API và browser fixture.
 
-Kiểm kê phạm vi hiện tại: Phase 03–08 source implementation có sẵn; Phase 04–08 runtime integration còn phần chưa nghiệm thu. Trong Phase 09, WF01 và WF03 fixture PASS độc lập; WF02 form BLOCKED. WF04 schedule trigger PASS riêng trên n8n/SQLite fixture: ít nhất hai POST dùng credential giả tới loopback stub. Chưa ghép job đã lưu đi hết trigger → Backend → MongoDB. Người xác minh y khoa production chưa được provision; draft WF03 runtime chưa cập nhật; Docker image deployment chưa build/recreate trong checkpoint; VPS/HTTPS và Facebook/Buffer live chưa chạy. Dữ liệu nội dung đang phục vụ không bị sửa.
+Kiểm kê phạm vi hiện tại: Phase 03–08 source implementation có sẵn; runtime/deployment acceptance còn phần chưa đạt. Trong Phase 09, WF01, WF03 và WF04 fixture độc lập PASS; WF02 form BLOCKED. WF04 end-to-end fixture tạo một draft duy nhất và giữ medical blocker trên lịch PUBLISH. Eligible scheduled publishing và runtime workflow chưa xác minh. Reviewer y khoa production chưa được provision; draft WF03 runtime chưa cập nhật; Docker image deployment chưa build/recreate trong checkpoint; VPS/HTTPS và Facebook/Buffer live chưa chạy. Dữ liệu nội dung đang phục vụ không bị sửa.
 
-WF01 Phase 05 đã được chạy targeted riêng bằng `scripts/test_wf01_knowledge_n8n.py`: n8n 2.46.7 fixture + Ollama stub + Backend/MongoDB tạm PASS. Bài giữ `sourceUrls` và `knowledgeRefs.revision` từ knowledge đã đối chiếu, lấy topic từ request (bỏ topic/URL do model tạo), trạng thái `PENDING_REVIEW`, AI `NEEDS_REVIEW`. WF02 không được load trong ca này. WF04 trigger-only cũng PASS với ít nhất hai POST đã xác thực tới loopback stub; chuỗi job đã lưu → tick → MongoDB vẫn cần kiểm thử tích hợp.
+WF01 Phase 05 đã được chạy targeted riêng bằng `scripts/test_wf01_knowledge_n8n.py`: n8n 2.46.7 fixture + Ollama stub + Backend/MongoDB tạm PASS. Bài giữ `sourceUrls` và `knowledgeRefs.revision` từ knowledge đã đối chiếu, lấy topic từ request (bỏ topic/URL do model tạo), trạng thái `PENDING_REVIEW`, AI `NEEDS_REVIEW`. WF02 không được load trong ca này. WF04 trigger-only PASS; đã tiếp tục PASS đầy đủ chuỗi job đã lưu → WF04 → Backend → WF01/MongoDB như ghi bên dưới.
 
 WF04 schedule E2E PASS: `scripts/test_wf04_schedule_e2e.py` chạy n8n fixture → Backend/MongoDB tạm → WF01/Ollama stub. Lịch GENERATE được dispatch một lần và sinh đúng một `PENDING_REVIEW`; lịch PUBLISH cho bài đã duyệt biên tập nhưng AI `NEEDS_REVIEW` bị `BLOCKED` do thiếu xác minh y khoa, không có publishing log. Thêm tick sau không sinh bản thứ hai. E2E eligible-publish và runtime WF04 còn NOT RUN.
 
-Mốc tiếp theo: chốt audit source/diff, ghi nhận commit và tiếp tục acceptance các phần độc lập. Giữ script E2E WF02 đang BLOCKED riêng cho lần cuối.
+Mốc tiếp theo: hoàn tất audit source/diff và tiến tới các cổng deployment/runtime còn cần quyền. Giữ script E2E WF02 đang BLOCKED riêng cho lần cuối.
+
+### Checkpoint Git Phase 09 — 04/12/2026
+
+- `77a1d57` — Knowledge filters Backend/Frontend, API và browser fixture; audit requirements và acceptance report. Push thành công lên `origin/codex/mvp-development`, remote SHA khớp.
+- `e02f374` — WF01 Phase 05 provenance E2E riêng và WF04 schedule trigger fixture. Push thành công, remote SHA khớp.
+- `7d74de6` — WF04 → Backend → WF01 scheduled-generation E2E và medical verification blocker. Push thành công, remote SHA khớp.
+- Các test trên đều chạy bằng dịch vụ/credential/provider fixture cô lập; không có live publish, n8n runtime mutation hoặc MongoDB production write.
+- Worktree còn `scripts/test_mvp_n8n.py` chưa theo dõi, giữ riêng vì WF02 form E2E BLOCKED tại dòng 249; không nằm trong commit. `backend/src/main.ts` còn diff explicit bind host, build PASS nhưng chưa có test hành vi riêng; chưa stage.
