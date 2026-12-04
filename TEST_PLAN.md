@@ -132,6 +132,9 @@ T05-01 Jest/MongoDB cô lập PASS. API yêu cầu key, chỉ lưu URL HTTPS, ch
 | T031-04 | PASS trên n8n 2.46.7/SQLite tạm bằng `scripts/test_wf03_n8n_engine.py`. Request webhook có mode LIVE vẫn tạo một log SIMULATED và 0 claim, callback xuất bản hoặc provider request. |
 | T06-01 | PASS với eSpeak tiếng Việt và FFmpeg thật. Có MP4/H.264/AAC, SRT có timecode, API file trả HTTP 206 với key, reviewer thật dùng credential fixture và hai yêu cầu mô phỏng chỉ ghi một log. |
 | T06-02 | PASS với Ollama stub và binary TTS thử bị thiếu. Kịch bản mang nhãn OLLAMA, video FAILED có giai đoạn lỗi. |
+| T06-03 | Buffer GraphQL/Tus provider stub trên loopback: video đã review đúng revision và content đủ eligibility có một claim thắng khi gửi đồng thời; phản hồi `sent` có Buffer/Facebook IDs cập nhật content, video và log. HTTP 503 không retry; article giữ `PUBLISHING/NEEDS_MANUAL_REVIEW`, video chuyển `NEEDS_MANUAL_REVIEW`, lần gọi sau bị chặn. Không gọi Buffer/Facebook thật. |
+
+Nguồn xác minh capability provider: Buffer API hiện yêu cầu upload asset lên `uploads.buffer.com` trước, chấp nhận file upload một request tối đa 100 MiB, cần scope `assets:write`, và video được gắn qua `video.id` vào `createPost`; xem [Hosting Media](https://developers.buffer.com/guides/hosting-media.html) và [Create Video Post](https://developers.buffer.com/examples/create-video-post.html). Adapter hiện hỗ trợ file tối đa 100 MiB; upload lớn hơn, scopes và channel eligibility cần kiểm tra riêng. E2E live NOT RUN.
 
 Suite Backend dùng `PHASE06_TEST_TTS` và `PHASE06_TEST_FFMPEG` trỏ binary tuyệt đối trong môi trường thử. Nếu thiếu một binary, Jest skip T06-01. Không dùng dữ liệu bệnh nhân hoặc provider thật.
 

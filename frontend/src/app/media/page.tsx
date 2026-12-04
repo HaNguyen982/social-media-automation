@@ -5,12 +5,14 @@ import { mvpApi } from "@/lib/mvp-api";
 
 type Article = { _id: string; title: string; publishingEligibility?: { eligible: boolean } };
 type Video = {
-  _id: string; title: string; state: "READY" | "RENDERING" | "FAILED"; revision?: string;
+  _id: string; title: string; state: "READY" | "RENDERING" | "FAILED" | "PUBLISHING" | "PUBLISHED" | "NEEDS_MANUAL_REVIEW"; revision?: string;
   lines?: string[]; scriptSource?: "OLLAMA" | "EXCERPT"; failureStage?: string; durationSeconds?: number;
   review?: { decision: string; reviewerId: string }; simulationStartedAt?: string; simulatedAt?: string;
+  bufferPostId?: string; facebookPostId?: string; reconciliationNote?: string;
 };
 const field = "rounded border bg-background p-2 text-sm";
-const states = { READY: "Render xong", RENDERING: "Đang render", FAILED: "Render lỗi" };
+const states = { READY: "Render xong", RENDERING: "Đang render", FAILED: "Render lỗi", PUBLISHING: "Đang xuất bản",
+  PUBLISHED: "Đã xuất bản", NEEDS_MANUAL_REVIEW: "Cần đối soát" };
 
 export default function MediaPage() {
   const [videos, setVideos] = useState<Video[] | null>(null);
@@ -105,7 +107,17 @@ export default function MediaPage() {
         {video.review?.decision === "APPROVED" && !video.simulationStartedAt && <button className={field} disabled={busy} onClick={() => {
           void run(async () => { await mvpApi(`media/${video._id}/simulate`, "POST"); return "Đã ghi log mô phỏng xuất bản video."; });
         }}>Mô phỏng xuất bản video</button>}
+        {video.review?.decision === "APPROVED" && !video.simulationStartedAt && <button className={field} disabled={busy} onClick={() => {
+          if (!window.confirm("Gửi video thật lên Buffer/Facebook? Chỉ tiếp tục nếu bài nguồn đủ điều kiện y khoa.")) return;
+          void run(async () => {
+            const result = await mvpApi<Video>(`media/${video._id}/publish`, "POST");
+            return result.state === "PUBLISHED" ? "Buffer xác nhận video đã xuất bản." : "Yêu cầu đã gửi; kiểm tra trạng thái video.";
+          });
+        }}>Xuất bản video thật</button>}
       </>}
+      {video.state === "PUBLISHING" && <p role="status">Đang gửi video; không gửi lại.</p>}
+      {video.state === "NEEDS_MANUAL_REVIEW" && <p role="status">{video.reconciliationNote || "Kết quả chưa rõ. Cần đối soát trước khi thử lại."}</p>}
+      {video.state === "PUBLISHED" && <p className="text-sm">Đã đăng · Buffer {video.bufferPostId} · Facebook {video.facebookPostId}</p>}
     </article>)}
   </main>;
 }

@@ -44,6 +44,11 @@ services:
       MEDIA_ROOT: /app/var/media
       MEDIA_OLLAMA_URL: ${MEDIA_OLLAMA_URL:-}
       MEDIA_OLLAMA_MODEL: ${MEDIA_OLLAMA_MODEL:-qwen2.5:3b}
+      BUFFER_API_KEY: ${BUFFER_API_KEY:-}
+      BUFFER_ORGANIZATION_ID: ${BUFFER_ORGANIZATION_ID:-}
+      BUFFER_CHANNEL_ID: ${BUFFER_CHANNEL_ID:-}
+      BUFFER_API_URL: ${BUFFER_API_URL:-https://api.buffer.com}
+      BUFFER_UPLOADS_URL: ${BUFFER_UPLOADS_URL:-https://uploads.buffer.com/uploads}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
       MONGODB_URI: ${MONGODB_URI:?Set MONGODB_URI for the laptop mongodb service}
     depends_on:

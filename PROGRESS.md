@@ -157,6 +157,10 @@ WF04 schedule E2E PASS: `scripts/test_wf04_schedule_e2e.py` chạy n8n fixture �
 
 Mốc tiếp theo: hoàn tất audit source/diff và tiến tới các cổng deployment/runtime còn cần quyền. Giữ script E2E WF02 đang BLOCKED riêng cho lần cuối.
 
+### Phase 06 — Tích hợp video Buffer qua adapter
+
+T06-03 được triển khai và kiểm thử bằng provider stub loopback: upload Tus cho video MP4 không quá 100 MiB, tạo GraphQL `createPost` với asset `video.id`, chỉ coi bài là đã đăng khi Buffer trả `sent`, ID, thời gian và URL Facebook đúng định dạng. Media dùng review theo revision cùng eligibility/atomic claim của Backend. Hai yêu cầu đồng thời chỉ cho một request tới provider. Khi phản hồi không rõ/lỗi sau claim, content và video chuyển sang NEEDS_MANUAL_REVIEW và lần gửi sau bị chặn; không tự reset claim. Jest hiện tại 31/31 PASS, build Nest và lint exit 0 với 3 warning đã có. Chưa gọi Buffer thật; scope `assets:write`, quyền đăng video của channel, Docker runtime và kết quả thực tế vẫn NOT VERIFIED.
+
 ### Checkpoint Git Phase 09 — 04/12/2026
 
 - `77a1d57` — Knowledge filters Backend/Frontend, API và browser fixture; audit requirements và acceptance report. Push thành công lên `origin/codex/mvp-development`, remote SHA khớp.

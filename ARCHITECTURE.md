@@ -119,7 +119,7 @@ flowchart LR
 
 - WF04 gọi tick Backend. Tick reserve mỗi job một lần, gọi webhook WF01 cho lịch tạo và ghi log SIMULATION cho lịch xuất bản sau khi đối chiếu revision/eligibility. Bài do lịch tạo vẫn chờ duyệt. Kết quả thực thi không rõ giữ job để đối soát.
 - WF02 cập nhật duyệt biên tập. Backend giữ chính sách xác minh y khoa và claim thật gắn với revision/attempt. Candidate WF03 triển khai theo runbook chỉ dẫn đến đọc bài và ghi log mô phỏng.
-- Knowledge lưu URL đã đối chiếu và revision. WF01 nhận context từ Backend đã xác thực và lưu provenance. Video có reviewer và revision riêng, script Ollama hoặc trích đoạn có nhãn, TTS tiếng Việt, FFmpeg và volume bền. Đường preview cần phiên quản trị. Mô phỏng video kiểm lại bài nguồn và chỉ ghi nhật ký.
+- Knowledge lưu URL đã đối chiếu và revision. WF01 nhận context từ Backend đã xác thực và lưu provenance. Video có reviewer và revision riêng, script Ollama hoặc trích đoạn có nhãn, TTS tiếng Việt, FFmpeg và volume bền. Đường preview cần phiên quản trị. Mô phỏng video kiểm lại bài nguồn và chỉ ghi nhật ký. Luồng Buffer video giữ claim nội dung sau khi xác nhận eligibility; upload Tus/GraphQL chỉ xem là thành công khi nhận post `sent` kèm ID, thời gian và Facebook URL. Outcome mơ hồ đi vào `NEEDS_MANUAL_REVIEW`, không retry tự động. Test provider chạy trên loopback stub; chưa xác minh tài khoản Buffer hoặc runtime.
 
 ```mermaid
 flowchart LR

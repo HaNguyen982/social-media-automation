@@ -2,6 +2,7 @@ import { Server } from 'node:net';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -27,6 +28,7 @@ import { SchedulingController } from '../src/scheduling/scheduling.module';
 import { SchedulingService } from '../src/scheduling/scheduling.service';
 import { KnowledgeController, KnowledgeEntry, KnowledgeSchema, KnowledgeService } from '../src/knowledge/knowledge.module';
 import { MediaController, MediaSchema, MediaService, MediaVideo } from '../src/media/media.module';
+import { BufferVideoPublisher } from '../src/media/buffer-video-publisher';
 import { VideoRenderer } from '../src/media/video-renderer';
 import { runWf03, type Json } from './fixtures/wf03';
 
@@ -86,7 +88,7 @@ describeWithMongo('Phase 03 with fresh MongoDB and an offline publishing provide
       controllers: [HealthController, ContentsController, PublishingLogsController, SchedulingController, KnowledgeController, MediaController],
       providers: [
         ContentsService, PublishingLogsService, SchedulingService, KnowledgeService, InternalApiKeyGuard, MedicalReviewerGuard,
-        MediaService, VideoRenderer,
+        MediaService, VideoRenderer, BufferVideoPublisher,
         { provide: ConfigService, useValue: { get: (key: string) => config.get(key) } },
         { provide: getModelToken(Content.name), useValue: model },
         { provide: getConnectionToken(), useValue: connection },
@@ -221,6 +223,88 @@ describeWithMongo('Phase 03 with fresh MongoDB and an offline publishing provide
       config.delete('MEDIA_OLLAMA_URL');
       if (ttsFixture) config.set('MEDIA_TTS_BIN', ttsFixture);
       else config.delete('MEDIA_TTS_BIN');
+    }
+  });
+
+  (ttsFixture && ffmpegFixture ? it : it.skip)('T06-03 sends reviewed video through Buffer stub and holds uncertain outcomes', async () => {
+    const providerCalls: { path: string; authorized: boolean; query: string }[] = [];
+    let uncertain = false;
+    let providerPort = 0;
+    const provider = createServer((incoming, outgoing) => {
+      const chunks: Buffer[] = [];
+      incoming.on('data', chunk => chunks.push(Buffer.from(chunk)));
+      incoming.on('end', () => {
+        const body = Buffer.concat(chunks).toString();
+        const authorized = incoming.headers.authorization === 'Bearer fixture-buffer-token';
+        providerCalls.push({ path: incoming.url || '', authorized, query: body });
+        if (!authorized) { outgoing.writeHead(401); outgoing.end(); return; }
+        if (incoming.method === 'POST' && incoming.url === '/uploads') {
+          outgoing.writeHead(201, { Location: `http://127.0.0.1:${providerPort}/uploads/fixture` });
+          outgoing.end();
+        } else if (incoming.method === 'PATCH' && incoming.url === '/uploads/fixture') {
+          outgoing.writeHead(200, { 'Content-Type': 'application/json' });
+          outgoing.end(JSON.stringify({ id: 'fixture-video-asset', type: 'video', status: 'ready' }));
+        } else if (incoming.method === 'POST' && incoming.url === '/graphql') {
+          outgoing.writeHead(uncertain ? 503 : 200, { 'Content-Type': 'application/json' });
+          outgoing.end(uncertain ? '{}' : JSON.stringify({ data: { createPost: { __typename: 'PostActionSuccess', post: {
+            id: 'buffer-video-post', status: 'sent', sentAt: new Date().toISOString(),
+            externalLink: 'https://www.facebook.com/12345_67890',
+          } } } }));
+        } else { outgoing.writeHead(404); outgoing.end(); }
+      });
+    });
+    provider.listen(0, '127.0.0.1');
+    await once(provider, 'listening');
+    const address = provider.address();
+    if (!address || typeof address === 'string') throw new Error('Could not start Buffer provider fixture');
+    providerPort = address.port;
+    config.set('BUFFER_API_KEY', 'fixture-buffer-token');
+    config.set('BUFFER_ORGANIZATION_ID', 'fixture-org');
+    config.set('BUFFER_CHANNEL_ID', 'fixture-channel');
+    config.set('BUFFER_API_URL', `http://127.0.0.1:${providerPort}/graphql`);
+    config.set('BUFFER_UPLOADS_URL', `http://127.0.0.1:${providerPort}/uploads`);
+    const createReviewedVideo = async () => {
+      const post = await eligible();
+      const video = (await api().post('/api/media').set('x-api-key', serviceKey).send({ contentId: post._id }).expect(201)).body;
+      await api().patch(`/api/media/${video._id}/review`).set('x-api-key', serviceKey)
+        .set('x-medical-reviewer-key', reviewerKey)
+        .send({ revision: video.revision, decision: 'APPROVED', notes: 'Duyệt fixture an toàn.' }).expect(200);
+      return { post, video };
+    };
+    try {
+      const simulated = await createReviewedVideo();
+      await api().post(`/api/media/${simulated.video._id}/simulate`).set('x-api-key', serviceKey).expect(201);
+      expect(providerCalls).toHaveLength(0);
+      expect(await model.findById(simulated.post._id).lean()).toMatchObject({ status: 'APPROVED', publishedAt: null });
+      expect(await logs.countDocuments({ mediaId: simulated.video._id, publishingMode: 'SIMULATION', logStatus: 'SIMULATED' })).toBe(1);
+
+      const first = await createReviewedVideo();
+      const submit = () => api().post(`/api/media/${first.video._id}/publish`).set('x-api-key', serviceKey);
+      const sent = await Promise.all([submit(), submit()]);
+      expect(sent.map(({ status }) => status).sort((left, right) => left - right)).toEqual([201, 409]);
+      expect(await model.findById(first.post._id).lean()).toMatchObject({ status: 'PUBLISHED', reconciliationStatus: 'CONFIRMED' });
+      expect(await connection!.model(MediaVideo.name, MediaSchema).findById(first.video._id).lean())
+        .toMatchObject({ state: 'PUBLISHED', bufferPostId: 'buffer-video-post' });
+      expect(await logs.countDocuments({ mediaId: first.video._id, publishingMode: 'LIVE', logStatus: 'SUCCESS' })).toBe(1);
+      expect(providerCalls.filter(call => call.path === '/graphql')).toHaveLength(1);
+
+      uncertain = true;
+      const second = await createReviewedVideo();
+      const submitUncertain = () => api().post(`/api/media/${second.video._id}/publish`).set('x-api-key', serviceKey);
+      await submitUncertain().expect(409);
+      await submitUncertain().expect(409);
+      expect(await model.findById(second.post._id).lean()).toMatchObject({ status: 'PUBLISHING', reconciliationStatus: 'NEEDS_MANUAL_REVIEW' });
+      expect(await connection!.model(MediaVideo.name, MediaSchema).findById(second.video._id).lean())
+        .toMatchObject({ state: 'NEEDS_MANUAL_REVIEW' });
+      expect(providerCalls.filter(call => call.path === '/graphql')).toHaveLength(2);
+      expect(await logs.countDocuments({ mediaId: second.video._id, publishingMode: 'LIVE', logStatus: 'FAILED' })).toBe(1);
+      expect(providerCalls.every(call => call.authorized)).toBe(true);
+      expect(providerCalls.filter(call => call.path === '/graphql')[0].query).toContain('fixture-video-asset');
+    } finally {
+      const closed = once(provider, 'close');
+      provider.close();
+      await closed;
+      for (const key of ['BUFFER_API_KEY', 'BUFFER_ORGANIZATION_ID', 'BUFFER_CHANNEL_ID', 'BUFFER_API_URL', 'BUFFER_UPLOADS_URL']) config.delete(key);
     }
   });
 

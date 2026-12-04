@@ -4,6 +4,7 @@ import { InjectModel, MongooseModule, Prop, Schema, SchemaFactory } from '@nestj
 import { IsIn, IsMongoId, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 import type { Response } from 'express';
 import { mkdir } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { Model, isValidObjectId } from 'mongoose';
 import { InternalApiKeyGuard } from '../auth/internal-api-key.guard';
@@ -14,6 +15,7 @@ import { ContentsService } from '../contents/contents.service';
 import { PublishingLogsModule } from '../publishing-logs/publishing-logs.module';
 import { PublishingLogsService } from '../publishing-logs/publishing-logs.service';
 import { VideoRenderer } from './video-renderer';
+import { BufferVideoPublisher, BufferVideoPublishError, type BufferVideoPost } from './buffer-video-publisher';
 
 class CreateVideoDto {
   @IsMongoId()
@@ -36,7 +38,8 @@ export class MediaVideo {
   @Prop({ required: true }) contentId!: string;
   @Prop({ required: true }) title!: string;
   @Prop({ required: true }) contentRevision!: string;
-  @Prop({ required: true, type: String, enum: ['RENDERING', 'READY', 'FAILED'] }) state!: 'RENDERING' | 'READY' | 'FAILED';
+  @Prop({ required: true, type: String, enum: ['RENDERING', 'READY', 'FAILED', 'PUBLISHING', 'PUBLISHED', 'NEEDS_MANUAL_REVIEW'] })
+  state!: 'RENDERING' | 'READY' | 'FAILED' | 'PUBLISHING' | 'PUBLISHED' | 'NEEDS_MANUAL_REVIEW';
   @Prop({ type: [String], default: undefined }) lines?: string[];
   @Prop() scriptSource?: string;
   @Prop() revision?: string;
@@ -44,6 +47,11 @@ export class MediaVideo {
   @Prop() failureStage?: string;
   @Prop({ type: Date }) simulationStartedAt?: Date;
   @Prop({ type: Date }) simulatedAt?: Date;
+  @Prop() publishingAttemptId?: string;
+  @Prop() bufferPostId?: string;
+  @Prop() facebookPostId?: string;
+  @Prop({ type: Date }) publishedAt?: Date;
+  @Prop() reconciliationNote?: string;
   @Prop({ type: {
     _id: false, revision: String, decision: String, notes: String, reviewerId: String, reviewedAt: Date,
   } }) review?: { revision: string; decision: string; notes: string; reviewerId: string; reviewedAt: Date };
@@ -61,6 +69,7 @@ export class MediaService {
     private readonly contents: ContentsService,
     private readonly renderer: VideoRenderer,
     private readonly logs: PublishingLogsService,
+    private readonly bufferVideo: BufferVideoPublisher,
     config: ConfigService,
   ) {
     this.root = resolve(config.get<string>('MEDIA_ROOT') || 'var/media');
@@ -120,6 +129,79 @@ export class MediaService {
       { returnDocument: 'after' }).lean().exec();
   }
 
+  async publish(id: string) {
+    this.bufferVideo.assertConfigured();
+    const video = isValidObjectId(id) && await this.videos.findById(id).lean().exec();
+    if (!video) throw new NotFoundException('Không tìm thấy video.');
+    if (video.state !== 'READY') throw new ConflictException('Video đã được xử lý hoặc cần đối soát; không gửi lại.');
+    await this.assertContent(video);
+    if (video.review?.revision !== video.revision || video.review?.decision !== 'APPROVED') {
+      throw new ConflictException('Video cần được duyệt trên đúng phiên bản.');
+    }
+    const attemptId = randomUUID();
+    const reserved = await this.videos.findOneAndUpdate({
+      _id: video._id, state: 'READY', revision: video.revision,
+      'review.revision': video.revision, 'review.decision': 'APPROVED',
+      simulationStartedAt: { $exists: false }, publishingAttemptId: { $exists: false },
+    }, { $set: { state: 'PUBLISHING', publishingAttemptId: attemptId } },
+    { returnDocument: 'after' }).lean().exec();
+    if (!reserved) throw new ConflictException('Video đã được xử lý hoặc phiên bản đã thay đổi.');
+
+    let claim: Awaited<ReturnType<ContentsService['claimForPublishing']>>;
+    try {
+      claim = await this.contents.claimForPublishing(video.contentId, video.contentRevision);
+    } catch (error) {
+      await this.videos.updateOne({ _id: video._id, publishingAttemptId: attemptId, state: 'PUBLISHING' },
+        { $set: { state: 'READY' }, $unset: { publishingAttemptId: 1 } }).exec();
+      throw error;
+    }
+
+    let providerResult: BufferVideoPost;
+    try {
+      providerResult = await this.bufferVideo.publish(join(this.root, id, 'preview.mp4'),
+        [video.title, claim.body].join('\n\n'));
+    } catch (error) {
+      const message = error instanceof BufferVideoPublishError ? error.message : 'Kết quả Buffer chưa xác định.';
+      await this.contents.markNeedsManualReview(video.contentId, {
+        publishingAttemptId: claim.publishingAttemptId,
+        reconciliationNote: `Video: ${message}`,
+      });
+      await this.videos.updateOne({ _id: video._id, publishingAttemptId: attemptId },
+        { $set: { state: 'NEEDS_MANUAL_REVIEW', reconciliationNote: message } }).exec();
+      await this.logs.create({ contentId: video.contentId, mediaId: id, logStatus: 'FAILED', publishingMode: 'LIVE',
+        logMessage: `Video cần đối soát: ${message}`, loggedAt: new Date().toISOString() });
+      throw new ConflictException('Không thể xác nhận kết quả. Video đã được giữ để đối soát, không tự gửi lại.');
+    }
+
+    try {
+      await this.contents.publish(video.contentId, {
+        publishingAttemptId: claim.publishingAttemptId,
+        bufferPostId: providerResult.bufferPostId,
+        facebookPostId: providerResult.facebookPostId,
+        facebookPostUrl: providerResult.facebookPostUrl,
+      });
+    } catch {
+      await this.contents.markNeedsManualReview(video.contentId, {
+        publishingAttemptId: claim.publishingAttemptId, bufferPostId: providerResult.bufferPostId,
+        reconciliationNote: 'Buffer xác nhận đã gửi video nhưng Backend callback cần đối soát.',
+      });
+      await this.videos.updateOne({ _id: video._id, publishingAttemptId: attemptId }, {
+        $set: { state: 'NEEDS_MANUAL_REVIEW', bufferPostId: providerResult.bufferPostId,
+          facebookPostId: providerResult.facebookPostId,
+          reconciliationNote: 'Buffer đã phản hồi; cần đối soát callback.' },
+      }).exec();
+      throw new ConflictException('Buffer đã phản hồi nhưng cần đối soát callback. Không gửi lại.');
+    }
+    await this.videos.updateOne({ _id: video._id, publishingAttemptId: attemptId, state: 'PUBLISHING' }, {
+      $set: { state: 'PUBLISHED', bufferPostId: providerResult.bufferPostId,
+        facebookPostId: providerResult.facebookPostId, publishedAt: new Date(providerResult.sentAt) },
+    }).exec();
+    await this.logs.create({ contentId: video.contentId, mediaId: id, logStatus: 'SUCCESS', publishingMode: 'LIVE',
+      facebookPostId: providerResult.facebookPostId, logMessage: 'Buffer xác nhận video đã đăng lên Facebook.',
+      loggedAt: providerResult.sentAt });
+    return this.videos.findById(video._id).lean().exec();
+  }
+
   async artifact(id: string, key: string) {
     await this.findReady(id);
     if (key === 'video') return { file: join(this.root, id, 'preview.mp4'), type: 'video/mp4' };
@@ -160,6 +242,9 @@ export class MediaController {
   @Post(':id/simulate')
   simulate(@Param('id') id: string) { return this.media.simulate(id); }
 
+  @Post(':id/publish')
+  publish(@Param('id') id: string) { return this.media.publish(id); }
+
   @Get(':id/file/:key')
   async file(@Param('id') id: string, @Param('key') key: string, @Res() response: Response) {
     const artifact = await this.media.artifact(id, key);
@@ -170,7 +255,7 @@ export class MediaController {
 
 @Module({
   imports: [ContentsModule, PublishingLogsModule, MongooseModule.forFeature([{ name: MediaVideo.name, schema: MediaSchema }])],
-  providers: [MediaService, VideoRenderer, InternalApiKeyGuard, MedicalReviewerGuard],
+  providers: [MediaService, VideoRenderer, BufferVideoPublisher, InternalApiKeyGuard, MedicalReviewerGuard],
   controllers: [MediaController],
 })
 export class MediaModule {}
