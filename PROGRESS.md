@@ -162,5 +162,7 @@ Mốc tiếp theo: hoàn tất audit source/diff và tiến tới các cổng de
 - `77a1d57` — Knowledge filters Backend/Frontend, API và browser fixture; audit requirements và acceptance report. Push thành công lên `origin/codex/mvp-development`, remote SHA khớp.
 - `e02f374` — WF01 Phase 05 provenance E2E riêng và WF04 schedule trigger fixture. Push thành công, remote SHA khớp.
 - `7d74de6` — WF04 → Backend → WF01 scheduled-generation E2E và medical verification blocker. Push thành công, remote SHA khớp.
+- `f9284dc` — Đối chiếu ma trận yêu cầu, trạng thái phase và checkpoint evidence. Push thành công, remote SHA khớp.
+- `a9daf8c` — Ghi regression 30/30 và cập nhật W01/W04 evidence. Push thành công, remote SHA khớp.
 - Các test trên đều chạy bằng dịch vụ/credential/provider fixture cô lập; không có live publish, n8n runtime mutation hoặc MongoDB production write.
 - Worktree còn `scripts/test_mvp_n8n.py` chưa theo dõi, giữ riêng vì WF02 form E2E BLOCKED tại dòng 249; không nằm trong commit. `backend/src/main.ts` còn diff explicit bind host, build PASS nhưng chưa có test hành vi riêng; chưa stage.
