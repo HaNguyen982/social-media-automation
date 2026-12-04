@@ -20,7 +20,8 @@ Tài liệu này phân biệt bằng chứng fixture, runtime được người 
 
 ## Regression test đã chạy ở checkpoint gần nhất
 
-- `cd backend && PHASE03_TEST_MONGOD=/tmp/social-media-phase03-mongo.Bp50M4/mongod PHASE06_TEST_TTS=/tmp/sma-media-tools.NWYMcQ/usr/bin/espeak-ng PHASE06_TEST_FFMPEG=/tmp/sma-media-tools.NWYMcQ/package/ffmpeg PHASE08_TEST_DBTOOLS=/tmp/sma-dbtools.5fEZZf/bin npm test -- --runInBand` — 4 suite, 29 PASS, 1 SKIP. Skip là T031-01 do lệnh không đặt `PHASE031_TEST_WF03_FIXTURE`; riêng engine WF03 được chạy dưới đây.
+- Lượt regression đầu không đặt `PHASE031_TEST_WF03_FIXTURE`: 29 PASS, 1 SKIP (T031-01). Sau đó chạy đủ fixture:
+  `cd backend && PHASE03_TEST_MONGOD=/tmp/social-media-phase03-mongo.Bp50M4/mongod PHASE06_TEST_TTS=/tmp/sma-media-tools.NWYMcQ/usr/bin/espeak-ng PHASE06_TEST_FFMPEG=/tmp/sma-media-tools.NWYMcQ/package/ffmpeg PHASE08_TEST_DBTOOLS=/tmp/sma-dbtools.5fEZZf/bin PHASE031_TEST_WF03_FIXTURE=/tmp/sma-wf03-preflight-xz08kjn0/wf03.draft.put.json npm test -- --runInBand` — 4 suite, 30/30 PASS.
 - `cd backend && npm run build && npm run lint` — build PASS, lint exit 0; 3 warnings hiện hữu trong test fixture và sort comparator.
 - `cd frontend && npm run lint && npx tsc --noEmit` — PASS.
 - Next production build tại bản sao trong `/tmp` và smoke qua loopback fixtures — PASS.

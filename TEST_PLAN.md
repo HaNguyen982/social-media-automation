@@ -148,6 +148,8 @@ Suite Backend dùng `PHASE06_TEST_TTS` và `PHASE06_TEST_FFMPEG` trỏ binary tu
 
 Không chạy lại toàn bộ suite WF02 để điều tra tại checkpoint này. Tiếp tục ở final integration với đoạn riêng có HTTP trace đã lọc và state execution SQLite fixture read-only.
 
+Backend regression Phase 09 chạy với đủ fixture: 4 suite, 30/30 PASS. Lệnh đặt `PHASE03_TEST_MONGOD`, `PHASE06_TEST_TTS`, `PHASE06_TEST_FFMPEG`, `PHASE08_TEST_DBTOOLS` và `PHASE031_TEST_WF03_FIXTURE`; xem [acceptance report](docs/PHASE_09_ACCEPTANCE.md) để biết artifact paths và phạm vi cô lập.
+
 ## Smoke Frontend Phase 07
 
 PASS `python3 scripts/test_mvp_frontend.py PATH_NEXT_BUILD` qua Next production build với stub loopback. GET dữ liệu và media cần xác thực, tick nội bộ bị chặn từ browser, sai Origin trả 403, dashboard/Posts/Logs/Workflows render dữ liệu đã kiểm chứng từ response của stub. Jest xác nhận API lịch sử cần quyền và lọc đúng mode mô phỏng.
