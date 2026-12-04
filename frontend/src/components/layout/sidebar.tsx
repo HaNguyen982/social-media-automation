@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   Bot,
   BookOpen,
+  Video,
   LogOut,
   LogIn,
 } from "lucide-react";
@@ -52,6 +53,7 @@ const navItems: NavItem[] = [
     icon: Calendar,
   },
   { title: "Kho tri thức", href: "/knowledge", icon: BookOpen },
+  { title: "Video và phụ đề", href: "/media", icon: Video },
   {
     title: "Tài khoản MXH",
     href: "/accounts",

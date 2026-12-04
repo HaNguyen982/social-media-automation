@@ -135,3 +135,7 @@ Export LIVE-capable được giữ riêng tại [WF03-Dynamic-Fanpage-Publishing
 | A6 cutover | Revision chỉ định đúng, WF03 giữ unpublished cho đến cửa publish riêng, hai legacy giữ inactive. Ca kiểm tra bản deployed không dùng bài thật. | NOT VERIFIED. |
 
 **Cổng hiện tại** chờ phê duyệt ghi candidate mới vào draft WF03. Lệnh cũ và candidate cũ là bằng chứng sự cố. Publish, chạy workflow runtime và rollback nằm ngoài phạm vi.
+
+## Nghiệm thu engine cô lập bổ sung
+
+`scripts/test_wf03_n8n_engine.py PATH_N8N PATH_CANDIDATE SHA256` xác minh checksum và graph trước khi tạo workflow ID riêng trên n8n 2.46.7 với SQLite tạm. Mọi đích HTTP được chuyển về stub loopback. PASS với một log SIMULATED và 0 request claim/publish/provider khi gọi webhook với payload LIVE. Bằng chứng này áp dụng cho engine cô lập. Trạng thái cập nhật draft trên n8n đích tiếp tục chờ bằng chứng hậu kiểm có xác thực.

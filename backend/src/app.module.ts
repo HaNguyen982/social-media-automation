@@ -8,6 +8,7 @@ import { HealthController } from './health.controller';
 import { ContentsModule } from './contents/contents.module';
 import { PublishingLogsModule } from './publishing-logs/publishing-logs.module';// Thêm dòng import này theo yêu cầu 13.7
 import { SchedulingModule } from './scheduling/scheduling.module';
+import { MediaModule } from './media/media.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { SchedulingModule } from './scheduling/scheduling.module';
     ContentsModule, // Đã thêm module vào mảng imports ứng dụng chính
     PublishingLogsModule,
     SchedulingModule,
+    MediaModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],

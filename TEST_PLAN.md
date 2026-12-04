@@ -124,3 +124,13 @@ Kiểm thử tick n8n và giao nhận webhook ở runtime phụ thuộc nhập W
 ## Kiểm thử tri thức Phase 05
 
 T05-01 Jest/MongoDB cô lập PASS. API yêu cầu key, chỉ lưu URL HTTPS, chỉ cấp context đã đối chiếu. URL lưu cùng bài đến từ DB, và sửa mục làm mất quyền dùng revision cũ. Ca tạo qua n8n Phase 05 và Ollama/stub đang NOT RUN.
+
+## Video và engine Phase 03.1/06
+
+| ID | Bằng chứng |
+|---|---|
+| T031-04 | PASS trên n8n 2.46.7/SQLite tạm bằng `scripts/test_wf03_n8n_engine.py`. Request webhook có mode LIVE vẫn tạo một log SIMULATED và 0 claim, callback xuất bản hoặc provider request. |
+| T06-01 | PASS với eSpeak tiếng Việt và FFmpeg thật. Có MP4/H.264/AAC, SRT có timecode, API file trả HTTP 206 với key, reviewer thật dùng credential fixture và hai yêu cầu mô phỏng chỉ ghi một log. |
+| T06-02 | PASS với Ollama stub và binary TTS thử bị thiếu. Kịch bản mang nhãn OLLAMA, video FAILED có giai đoạn lỗi. |
+
+Suite Backend dùng `PHASE06_TEST_TTS` và `PHASE06_TEST_FFMPEG` trỏ binary tuyệt đối trong môi trường thử. Nếu thiếu một binary, Jest skip T06-01. Không dùng dữ liệu bệnh nhân hoặc provider thật.

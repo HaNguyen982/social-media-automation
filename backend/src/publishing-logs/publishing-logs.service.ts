@@ -17,6 +17,7 @@ export class PublishingLogsService {
 
   async create(data: {
     contentId: string;
+    mediaId?: string;
     logStatus: 'SIMULATED' | 'SUCCESS' | 'FAILED';
     logMessage: string;
     publishingMode: 'SIMULATION' | 'LIVE';
@@ -54,6 +55,7 @@ export class PublishingLogsService {
     // 2. Tạo bản ghi MongoDB
     const log = new this.publishingLogModel({
       contentId: data.contentId,
+      mediaId: data.mediaId,
       logStatus: data.logStatus,
       logMessage: data.logMessage,
       publishingMode: data.publishingMode,

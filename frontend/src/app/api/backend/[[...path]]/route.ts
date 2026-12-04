@@ -167,7 +167,7 @@ async function handleMutatingRequest(
   const targetPath = subpath ? `${subpath}${search}` : search;
   const isReviewerRequest =
     (method === "POST" && subpath === "contents/medical-reviewer/session") ||
-    (method === "PATCH" && /^contents\/[a-f\d]{24}\/medical-verification$/i.test(subpath));
+    (method === "PATCH" && /^(?:contents\/[a-f\d]{24}\/medical-verification|media\/[a-f\d]{24}\/review)$/i.test(subpath));
   const reviewerKey = isReviewerRequest ? request.headers.get("x-medical-reviewer-key") : null;
 
   try {

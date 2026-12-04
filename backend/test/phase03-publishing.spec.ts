@@ -24,10 +24,14 @@ import { ScheduledJob, ScheduledJobSchema } from '../src/scheduling/schedule.sch
 import { SchedulingController } from '../src/scheduling/scheduling.module';
 import { SchedulingService } from '../src/scheduling/scheduling.service';
 import { KnowledgeController, KnowledgeEntry, KnowledgeSchema, KnowledgeService } from '../src/knowledge/knowledge.module';
+import { MediaController, MediaSchema, MediaService, MediaVideo } from '../src/media/media.module';
+import { VideoRenderer } from '../src/media/video-renderer';
 import { runWf03, type Json } from './fixtures/wf03';
 
 const binary = process.env.PHASE03_TEST_MONGOD;
 const syncFixture = process.env.PHASE031_TEST_WF03_FIXTURE;
+const ttsFixture = process.env.PHASE06_TEST_TTS;
+const ffmpegFixture = process.env.PHASE06_TEST_FFMPEG;
 const describeWithMongo = binary ? describe : describe.skip;
 jest.setTimeout(45000);
 
@@ -49,6 +53,9 @@ describeWithMongo('Phase 03 with fresh MongoDB and an offline publishing provide
   beforeAll(async () => {
     if (!binary || !isAbsolute(binary)) throw new Error('PHASE03_TEST_MONGOD must be an absolute binary path');
     directory = await mkdtemp(join(tmpdir(), 'sma-phase03-db-'));
+    config.set('MEDIA_ROOT', join(directory, 'media'));
+    if (ttsFixture) config.set('MEDIA_TTS_BIN', ttsFixture);
+    if (ffmpegFixture) config.set('MEDIA_FFMPEG_BIN', ffmpegFixture);
     const reservation = new Server();
     reservation.listen(0, '127.0.0.1');
     await once(reservation, 'listening');
@@ -71,14 +78,16 @@ describeWithMongo('Phase 03 with fresh MongoDB and an offline publishing provide
     model = connection.model(Content.name, ContentSchema);
     logs = connection.model(PublishingLog.name, PublishingLogSchema);
     const module = await Test.createTestingModule({
-      controllers: [ContentsController, PublishingLogsController, SchedulingController, KnowledgeController],
+      controllers: [ContentsController, PublishingLogsController, SchedulingController, KnowledgeController, MediaController],
       providers: [
         ContentsService, PublishingLogsService, SchedulingService, KnowledgeService, InternalApiKeyGuard, MedicalReviewerGuard,
+        MediaService, VideoRenderer,
         { provide: ConfigService, useValue: { get: (key: string) => config.get(key) } },
         { provide: getModelToken(Content.name), useValue: model },
         { provide: getModelToken(PublishingLog.name), useValue: logs },
         { provide: getModelToken(ScheduledJob.name), useValue: connection.model(ScheduledJob.name, ScheduledJobSchema) },
         { provide: getModelToken(KnowledgeEntry.name), useValue: connection.model(KnowledgeEntry.name, KnowledgeSchema) },
+        { provide: getModelToken(MediaVideo.name), useValue: connection.model(MediaVideo.name, MediaSchema) },
       ],
     }).compile();
     app = module.createNestApplication();
@@ -134,6 +143,56 @@ describeWithMongo('Phase 03 with fresh MongoDB and an offline publishing provide
     const post = await editorial();
     return (await confirm(post)).body;
   }
+
+  (ttsFixture && ffmpegFixture ? it : it.skip)('T06-01 renders H.264/AAC media, guards files and binds review and simulation to revision', async () => {
+    const draft = await article();
+    await api().post('/api/media').set('x-api-key', serviceKey).send({ contentId: draft._id }).expect(409);
+    const articleReady = await eligible();
+    const media = (await api().post('/api/media').set('x-api-key', serviceKey).send({ contentId: articleReady._id }).expect(201)).body;
+    expect(media).toMatchObject({ state: 'READY', scriptSource: 'EXCERPT', contentRevision: articleReady.contentRevision });
+    expect(media.revision).toMatch(/^[a-f0-9]{64}$/);
+    expect(media.durationSeconds).toBeGreaterThan(0);
+    const ffmpeg = spawn(ffmpegFixture!, ['-hide_banner', '-i', join(directory!, 'media', media._id, 'preview.mp4')]);
+    let description = '';
+    ffmpeg.stderr.setEncoding('utf8').on('data', (part: string) => { description += part; });
+    await once(ffmpeg, 'close');
+    expect(description).toMatch(/Video: h264/);
+    expect(description).toMatch(/Audio: aac/);
+    const base = `/api/media/${media._id}`;
+    await api().get(base + '/file/video').expect(401);
+    await api().get(base + '/file/video').set('x-api-key', serviceKey).set('Range', 'bytes=0-23')
+      .expect(206).expect('content-type', 'video/mp4').expect(({ body }) => expect(body.toString('ascii', 4, 8)).toBe('ftyp'));
+    await api().get(base + '/file/captions').set('x-api-key', serviceKey).expect(200)
+      .expect(({ text }) => expect(text).toContain('00:00:00,000 -->'));
+    await api().post(base + '/simulate').set('x-api-key', serviceKey).expect(409);
+    const review = { revision: media.revision, decision: 'APPROVED', notes: 'Duyệt fixture kiểm thử.' };
+    await api().patch(base + '/review').set('x-api-key', serviceKey).send(review).expect(403);
+    await api().patch(base + '/review').set('x-api-key', serviceKey).set('x-medical-reviewer-key', reviewerKey)
+      .send(review).expect(200).expect(({ body }) => expect(body.review.reviewerId).toBe('fixture-reviewer'));
+    const simulate = () => api().post(base + '/simulate').set('x-api-key', serviceKey);
+    expect((await Promise.all([simulate(), simulate()])).map(({ status }) => status).sort((a, b) => a - b)).toEqual([201, 409]);
+    expect(await logs.countDocuments({ mediaId: media._id, logStatus: 'SIMULATED' })).toBe(1);
+    expect((await model.findById(articleReady._id).lean())?.status).toBe('APPROVED');
+  });
+
+  it('T06-02 distinguishes an Ollama stub response from an excerpt and reports renderer failure', async () => {
+    const ollama = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
+      message: { content: JSON.stringify({ lines: ['Kịch bản mẫu cho bài thử.'] }) },
+    })));
+    config.set('MEDIA_OLLAMA_URL', 'http://ollama.fixture.invalid');
+    config.set('MEDIA_TTS_BIN', '/nonexistent/sma-fixture-tts');
+    try {
+      const articleReady = await eligible();
+      await api().post('/api/media').set('x-api-key', serviceKey).send({ contentId: articleReady._id }).expect(201)
+        .expect(({ body }) => expect(body).toMatchObject({ state: 'FAILED', failureStage: 'TTS_OR_FFMPEG', scriptSource: 'OLLAMA' }));
+      expect(ollama).toHaveBeenCalledWith('http://ollama.fixture.invalid/api/chat', expect.objectContaining({ method: 'POST' }));
+    } finally {
+      ollama.mockRestore();
+      config.delete('MEDIA_OLLAMA_URL');
+      if (ttsFixture) config.set('MEDIA_TTS_BIN', ttsFixture);
+      else config.delete('MEDIA_TTS_BIN');
+    }
+  });
 
   it('T05-01 protects knowledge, checks the current revision, and persists authoritative provenance', async () => {
     const endpoint = '/api/knowledge';

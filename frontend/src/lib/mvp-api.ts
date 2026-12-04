@@ -1,7 +1,7 @@
-export async function mvpApi<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+export async function mvpApi<T>(path: string, method = "GET", body?: unknown, headers?: Record<string, string>): Promise<T> {
   const response = await fetch(`/api/backend/${path}`, {
     method,
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    headers: { ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...headers },
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: "no-store",
   });

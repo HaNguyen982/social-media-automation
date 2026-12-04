@@ -118,3 +118,13 @@ Jest với MongoDB tạm và webhook stub PASS 25/25. Build NestJS, TypeScript v
 Checkpoint Phase 04 `7c7b579` đã push và đối chiếu ref GitHub. Kho tri thức hỗ trợ CRUD, tìm kiếm, hai nhóm Đông/Tây y, loại bệnh/biện pháp chăm sóc và đối chiếu nguồn theo revision. Generator và export WF01 Phase 05 lấy context đã đối chiếu. Backend kiểm lại revision khi lưu bài, giữ nguồn từ DB và fingerprint gắn provenance. [Nguồn mẫu và quy trình WF01](docs/PHASE_05_KNOWLEDGE.md)
 
 Jest/MongoDB tạm PASS 26/26, gồm quyền truy cập, URL HTTPS, nguồn gốc bài và revision cũ bị chặn. Nest build, Next.js TypeScript và lint PASS. Chờ chạy WF01 Phase 05 với Ollama/stub trên engine cô lập. Bước kế tiếp là render video và kiểm soát review file media.
+
+### Phase 03.1 bổ sung — Engine n8n cô lập
+
+Candidate đã sửa chạy PASS qua n8n 2.46.7 với SQLite tạm, HTTP stub và credential thử. Webhook gửi body yêu cầu `LIVE`, tạo đúng một log `SIMULATED`, ghi nhận 0 request claim/publish/provider và nội dung fixture giữ APPROVED. Chờ kết quả cập nhật draft có xác thực trong môi trường đích. Chưa có phê duyệt publish WF03.
+
+### Phase 06 — Video và phụ đề
+
+Phase 05 `e16f9e7` đã push và đối chiếu GitHub. API video sử dụng nội dung đủ điều kiện, Ollama khi cấu hình hoặc trích bài có nhãn, eSpeak tiếng Việt và FFmpeg. Template tự vẽ bằng FFmpeg, có phụ đề SRT theo độ dài từng đoạn WAV, bản MP4 preview/tải trong phiên quản trị. Reviewer xác thực từ Backend duyệt revision video riêng. Mô phỏng yêu cầu cả phiên bản bài và video hợp lệ, có chống log trùng.
+
+Jest/MongoDB tạm PASS 28/28 với FFmpeg/eSpeak thật, Ollama stub và provider xuất bản cô lập. Nghiệm thu provider video thật chờ quyền, media hosting và Fanpage thử. Bước tiếp theo là bỏ dữ liệu mock ở dashboard và nối lịch sử thực tế.
