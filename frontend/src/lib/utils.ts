@@ -55,13 +55,13 @@ export function getContentStatusBadge(status: string) {
   switch (status) {
     case "PENDING_REVIEW":
       return {
-        label: "Chờ phê duyệt",
+        label: "Chờ duyệt biên tập",
         variant: "warning" as const,
         badgeClass: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20",
       };
     case "APPROVED":
       return {
-        label: "Đã duyệt",
+        label: "Đã duyệt biên tập",
         variant: "success" as const,
         badgeClass: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20",
       };
@@ -73,7 +73,7 @@ export function getContentStatusBadge(status: string) {
       };
     case "PUBLISHED":
       return {
-        label: "Đã đăng",
+        label: "Đã xuất bản",
         variant: "info" as const,
         badgeClass: "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20",
       };
@@ -99,12 +99,12 @@ export function getReviewStatusBadge(reviewStatus?: string) {
   switch (reviewStatus) {
     case "HUMAN_APPROVED":
       return {
-        label: "BS Đã ký duyệt",
+        label: "Đã duyệt biên tập",
         badgeClass: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800",
       };
     case "HUMAN_REJECTED":
       return {
-        label: "BS Đã từ chối",
+        label: "Đã từ chối biên tập",
         badgeClass: "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border-rose-300 dark:border-rose-800",
       };
     case "NOT_REVIEWED":
@@ -127,25 +127,25 @@ export function getMedicalReviewBadge(decision?: string) {
   switch (decision) {
     case "APPROVED":
       return {
-        label: "Chuẩn y khoa",
+        label: "AI đánh giá đạt",
         variant: "success" as const,
         badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800",
       };
     case "NEEDS_REVIEW":
       return {
-        label: "Cần BS xem lại",
+        label: "AI đề nghị xem lại",
         variant: "warning" as const,
         badgeClass: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800",
       };
     case "REJECTED":
       return {
-        label: "Sai lệch y khoa",
+        label: "AI đánh giá không đạt",
         variant: "destructive" as const,
         badgeClass: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800",
       };
     default:
       return {
-        label: "Chưa kiểm định",
+        label: "Chưa có đánh giá AI",
         variant: "neutral" as const,
         badgeClass: "bg-slate-50 text-slate-600 border-slate-200 dark:bg-slate-900 dark:text-slate-400 dark:border-slate-800",
       };

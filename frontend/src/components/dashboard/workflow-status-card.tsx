@@ -3,8 +3,7 @@ import { Card, CardHeader, CardTitle, CardContent, CardDescription } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { WorkflowItem } from "@/types/workflow";
-import { formatRelativeTime } from "@/lib/utils";
-import { ArrowUpRight, Cpu, CheckCircle2, PlayCircle } from "lucide-react";
+import { ArrowUpRight, Cpu } from "lucide-react";
 
 export function WorkflowStatusCard({ workflows }: { workflows: WorkflowItem[] }) {
   return (
@@ -14,17 +13,17 @@ export function WorkflowStatusCard({ workflows }: { workflows: WorkflowItem[] })
           <div className="flex items-center gap-2">
             <CardTitle className="text-base font-semibold flex items-center gap-2">
               <Cpu className="w-4 h-4 text-primary" />
-              Hệ Thống n8n Tự Động
+              Workflow n8n
             </CardTitle>
             <Badge
               variant="outline"
               className="text-[10px] font-normal border-purple-300 dark:border-purple-800 text-purple-700 dark:text-purple-300 bg-purple-500/10"
             >
-              Mô phỏng hạ tầng n8n
+              {workflows.length} mục tham chiếu
             </Badge>
           </div>
           <CardDescription className="text-xs text-muted-foreground mt-1">
-            Kịch bản n8n WF01, WF02, WF03 điều phối cùng mô hình Ollama
+            Chưa kết nối dữ liệu trạng thái n8n.
           </CardDescription>
         </div>
         <Link href="/workflows">
@@ -51,35 +50,12 @@ export function WorkflowStatusCard({ workflows }: { workflows: WorkflowItem[] })
                     {wf.vietnameseName}
                   </span>
                 </div>
-                <Badge
-                  variant="success"
-                  className="text-[10px] h-5 gap-1 font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  Đang chạy
-                </Badge>
               </div>
 
-              <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1 border-t border-border/50">
-                <span className="flex items-center gap-1">
-                  <CheckCircle2 className="w-3 h-3 text-emerald-500" />
-                  Tỷ lệ thành công: {wf.successRate}%
-                </span>
-                <span className="truncate">
-                  Chạy gần nhất: {formatRelativeTime(wf.lastRunAt)}
-                </span>
-              </div>
             </div>
           );
         })}
 
-        <div className="p-2.5 rounded-lg bg-blue-500/10 border border-blue-500/20 text-xs text-blue-700 dark:text-blue-300 flex items-center justify-between">
-          <span className="flex items-center gap-1.5 text-[11px] font-medium">
-            <PlayCircle className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-            Lần chạy tự động tiếp theo: 15:30 (Đăng Fanpage)
-          </span>
-          <span className="font-mono text-[10px] uppercase font-bold">Auto</span>
-        </div>
       </CardContent>
     </Card>
   );

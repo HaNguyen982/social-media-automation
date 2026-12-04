@@ -13,6 +13,7 @@ export const SENSITIVE_ENDPOINTS = [
   "claim-publishing",
   "publish",
   "mark-manual-review",
+  "publishing-logs",
 ] as const;
 
 export function isSensitiveEndpoint(path: string): boolean {
@@ -126,6 +127,7 @@ export async function serverRequest<T>(
       headers: requestHeaders,
       body: body ? JSON.stringify(body) : undefined,
       cache: "no-store",
+      redirect: "error",
     });
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? err.message : String(err);

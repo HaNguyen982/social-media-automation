@@ -1,0 +1,370 @@
+import { Server } from 'node:net';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { isAbsolute, join } from 'node:path';
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { getModelToken } from '@nestjs/mongoose';
+import { Test } from '@nestjs/testing';
+import mongoose, { type Connection, type Model } from 'mongoose';
+import request from 'supertest';
+import { InternalApiKeyGuard } from '../src/auth/internal-api-key.guard';
+import { MedicalReviewerGuard } from '../src/auth/medical-reviewer.guard';
+import { ContentsController } from '../src/contents/contents.controller';
+import { ContentsService } from '../src/contents/contents.service';
+import { Content, ContentSchema, ContentStatus } from '../src/contents/schemas/content.schema';
+import { PublishingLogsController } from '../src/publishing-logs/publishing-logs.controller';
+import { PublishingLogsService } from '../src/publishing-logs/publishing-logs.service';
+import { PublishingLog, PublishingLogSchema } from '../src/publishing-logs/schemas/publishing-log.schema';
+import { runWf03, type Json } from './fixtures/wf03';
+
+const binary = process.env.PHASE03_TEST_MONGOD;
+const syncFixture = process.env.PHASE031_TEST_WF03_FIXTURE;
+const describeWithMongo = binary ? describe : describe.skip;
+jest.setTimeout(45000);
+
+describeWithMongo('Phase 03 with fresh MongoDB and an offline publishing provider', () => {
+  const serviceKey = randomBytes(32).toString('hex');
+  const reviewerKey = randomBytes(32).toString('hex');
+  const config = new Map([
+    ['INTERNAL_API_KEY', serviceKey],
+    ['MEDICAL_REVIEWER_ID', 'fixture-reviewer'],
+    ['MEDICAL_REVIEWER_KEY_SHA256', createHash('sha256').update(reviewerKey).digest('hex')],
+  ]);
+  let app: INestApplication;
+  let connection: Connection | undefined;
+  let mongo: ChildProcess | undefined;
+  let directory: string | undefined;
+  let model: Model<Content>;
+  let logs: Model<PublishingLog>;
+
+  beforeAll(async () => {
+    if (!binary || !isAbsolute(binary)) throw new Error('PHASE03_TEST_MONGOD must be an absolute binary path');
+    directory = await mkdtemp(join(tmpdir(), 'sma-phase03-db-'));
+    const reservation = new Server();
+    reservation.listen(0, '127.0.0.1');
+    await once(reservation, 'listening');
+    const address = reservation.address();
+    if (!address || typeof address === 'string') throw new Error('Could not reserve a fixture port');
+    const port = address.port;
+    reservation.close();
+    await once(reservation, 'close');
+    mongo = spawn(binary, [
+      '--dbpath', directory, '--bind_ip', '127.0.0.1', '--port', String(port),
+      '--unixSocketPrefix', directory, '--logpath', join(directory, 'mongod.log'),
+    ], { stdio: 'ignore' });
+    await once(mongo, 'spawn');
+
+    const socket = encodeURIComponent(join(directory, `mongodb-${port}.sock`));
+    connection = mongoose.createConnection(`mongodb://${socket}/phase03_fixture`, {
+      serverSelectionTimeoutMS: 12000,
+    });
+    await connection.asPromise();
+    model = connection.model(Content.name, ContentSchema);
+    logs = connection.model(PublishingLog.name, PublishingLogSchema);
+    const module = await Test.createTestingModule({
+      controllers: [ContentsController, PublishingLogsController],
+      providers: [
+        ContentsService, PublishingLogsService, InternalApiKeyGuard, MedicalReviewerGuard,
+        { provide: ConfigService, useValue: { get: (key: string) => config.get(key) } },
+        { provide: getModelToken(Content.name), useValue: model },
+        { provide: getModelToken(PublishingLog.name), useValue: logs },
+      ],
+    }).compile();
+    app = module.createNestApplication();
+    app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true }));
+    await app.init();
+  });
+
+  afterAll(async () => {
+    try {
+      await app?.close();
+      await connection?.destroy();
+    } finally {
+      if (mongo?.pid && mongo.exitCode === null && mongo.signalCode === null) {
+        const exited = once(mongo, 'exit');
+        mongo.kill('SIGTERM');
+        await exited;
+      }
+      if (directory) await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  const api = () => request(app.getHttpServer());
+  const endpoint = (id: string, action?: string) => `/api/contents/${id}${action ? '/' + action : ''}`;
+  const action = (id: string, name: string) => api().patch(endpoint(id, name)).set('x-api-key', serviceKey);
+  const ai = { decision: 'NEEDS_REVIEW', medicalIssues: ['Fixture'], explanation: 'Original AI result' };
+
+  async function article(assessment: Json = ai) {
+    return (await api().post('/api/contents').set('x-api-key', serviceKey).send({
+      title: 'Bài thử Phase 03',
+      topic: 'Fixture',
+      body: 'Nội dung mẫu dùng riêng cho kiểm thử.',
+      sourceUrls: ['https://example.org/article'],
+      medicalReview: assessment,
+    }).expect(201)).body;
+  }
+
+  const verification = (record: Json, decision = 'APPROVED') => ({
+    contentRevision: record.contentRevision, decision, notes: 'Kiểm chứng trên dữ liệu thử',
+    references: ['https://example.org/reference'],
+  });
+  const confirm = (record: Json, decision = 'APPROVED') =>
+    action(record._id, 'medical-verification').set('x-medical-reviewer-key', reviewerKey)
+      .send(verification(record, decision)).expect(200);
+  const claim = (record: Json) =>
+    action(record._id, 'claim-publishing').send({ contentRevision: record.contentRevision });
+
+  async function editorial(assessment = ai) {
+    const post = await article(assessment);
+    return (await action(post._id, 'approve').send({}).expect(200)).body;
+  }
+
+  async function eligible() {
+    const post = await editorial();
+    return (await confirm(post)).body;
+  }
+
+  it('T03-01 preserves AI assessment and allows only one editorial decision under contention', async () => {
+    const post = await article();
+    const approved = await action(post._id, 'approve').send({}).expect(200);
+    expect(approved.body).toMatchObject({ medicalReview: ai, status: 'APPROVED', reviewStatus: 'HUMAN_APPROVED' });
+    const candidate = await article();
+    const decisions = await Promise.all([
+      action(candidate._id, 'approve').send({}),
+      action(candidate._id, 'reject').send({}),
+    ]);
+    expect(decisions.map(({ status }) => status).sort()).toEqual([200, 409]);
+  });
+
+  it.each(['NEEDS_REVIEW', 'APPROVED'])('T03-02 AI %s and editorial approval alone are blocked', async (decision) => {
+    const post = await editorial({ ...ai, decision });
+    expect(post.publishingEligibility).toMatchObject({ eligible: false, code: 'MEDICAL_VERIFICATION_REQUIRED' });
+    expect((await claim(post).expect(409)).body.code).toBe('MEDICAL_VERIFICATION_REQUIRED');
+  });
+
+  it('T03-03 denies missing credentials, forged reviewer identity, an internal key as reviewer key, and unconfigured reviewer', async () => {
+    const post = await editorial();
+    await api().patch(endpoint(post._id, 'medical-verification')).send(verification(post)).expect(401);
+    await action(post._id, 'medical-verification').send(verification(post)).expect(403);
+    await action(post._id, 'medical-verification').set('x-medical-reviewer-key', serviceKey).send(verification(post)).expect(403);
+    await action(post._id, 'medical-verification').set('x-medical-reviewer-key', reviewerKey)
+      .send({ ...verification(post), reviewerId: 'client-identity' }).expect(400);
+    config.delete('MEDICAL_REVIEWER_ID');
+    try {
+      await action(post._id, 'medical-verification').set('x-medical-reviewer-key', reviewerKey).send(verification(post)).expect(503);
+    } finally {
+      config.set('MEDICAL_REVIEWER_ID', 'fixture-reviewer');
+    }
+    expect((await model.findById(post._id).lean())?.medicalVerifications).toBeUndefined();
+  });
+
+  it('T03-04 binds the verified revision to the server-configured identity and keeps audit history', async () => {
+    const post = await editorial();
+    const session = await api().post('/api/contents/medical-reviewer/session')
+      .set('x-api-key', serviceKey).set('x-medical-reviewer-key', reviewerKey).expect(201);
+    expect(session.body).toEqual({ reviewerId: 'fixture-reviewer' });
+    await confirm(post, 'REJECTED');
+    await confirm(post);
+    const stored = (await model.findById(post._id).lean())?.medicalVerifications;
+    expect(stored).toHaveLength(2);
+    expect(stored?.[1]).toMatchObject({
+      decision: 'APPROVED',
+      notes: verification(post).notes,
+      references: verification(post).references,
+      reviewerId: 'fixture-reviewer',
+      verifiedAt: expect.any(Date),
+      revision: post.contentRevision,
+    });
+    const view = await api().get(endpoint(post._id)).expect(200);
+    expect(view.body.medicalVerifications).toBeUndefined();
+    expect(view.body.medicalReview).toEqual(ai);
+  });
+
+  it('T03-05 qualifies the current revision after editorial and medical approval, without overriding REJECTED AI', async () => {
+    const post = await eligible();
+    expect(post.publishingEligibility.eligible).toBe(true);
+    await claim({ ...post, contentRevision: '0'.repeat(64) }).expect(409);
+    const accepted = await claim(post).expect(200);
+    expect(accepted.body).toMatchObject({ status: 'PUBLISHING', reconciliationStatus: 'PENDING', publishingAttemptId: expect.any(String) });
+    const aiRejected = await confirm(await editorial({ ...ai, decision: 'REJECTED' }));
+    expect(aiRejected.body.publishingEligibility.code).toBe('AI_REJECTED');
+  });
+
+  it('T03-06 takes the latest rejected verification into account', async () => {
+    const rejected = await confirm(await eligible(), 'REJECTED');
+    expect(rejected.body.publishingEligibility.code).toBe('MEDICAL_VERIFICATION_REJECTED');
+    await claim(rejected.body).expect(409);
+  });
+
+  it('T03-07 invalidates verification and rejects stale submissions when content changes', async () => {
+    const post = await eligible();
+    await model.updateOne({ _id: post._id }, { $set: { sourceUrls: ['https://example.org/revised'] } });
+    const updated = await api().get(endpoint(post._id)).expect(200);
+    expect(updated.body.publishingEligibility.code).toBe('MEDICAL_VERIFICATION_OUTDATED');
+    await claim(post).expect(409);
+    await action(post._id, 'medical-verification').set('x-medical-reviewer-key', reviewerKey)
+      .send(verification(post)).expect(409);
+    expect((await confirm(updated.body)).body.publishingEligibility.eligible).toBe(true);
+  });
+
+  it('T03-08 blocks already published and mismatched callback attempts', async () => {
+    const post = await eligible();
+    const attempt = (await claim(post).expect(200)).body.publishingAttemptId;
+    const evidence = { facebookPostId: '123_456', bufferPostId: 'fixture-buffer', facebookPostUrl: 'https://www.facebook.com/123_456' };
+    await action(post._id, 'publish').send(evidence).expect(409);
+    await action(post._id, 'publish').send({ ...evidence, publishingAttemptId: randomUUID() }).expect(409);
+    await action(post._id, 'publish').send({ ...evidence, publishingAttemptId: attempt }).expect(200);
+    expect((await claim(post).expect(409)).body.code).toBe('ALREADY_PUBLISHED');
+  });
+
+  function providerFixture(
+    callbackFailure?: 'before-write' | 'after-write' | 'reread-fails',
+    providerOutcome: 'sent' | 'pending' | 'timeout' = 'sent',
+  ) {
+    const provider = jest.fn(async (payload: Json) => {
+      expect(payload.query).toContain('Bài thử Phase 03');
+      if (providerOutcome === 'timeout') throw new Error('Fixture provider timed out');
+      return {
+        data: { createPost: { __typename: 'PostActionSuccess', post: {
+          id: 'fixture-buffer', status: providerOutcome, sentAt: new Date().toISOString(),
+          externalLink: 'https://www.facebook.com/123_456',
+        } } },
+      };
+    });
+    return {
+      provider,
+      http: async (node: string, method: string, url: string, body?: Json) => {
+        if (node === 'Publish via Buffer') {
+          expect(method).toBe('POST');
+          return provider(body!);
+        }
+        const target = new URL(url);
+        if (target.origin !== 'http://backend:3000' || !target.pathname.startsWith('/api/')) {
+          throw new Error('Fixture rejected non-Backend URL');
+        }
+        if ((callbackFailure === 'before-write' || callbackFailure === 'reread-fails') && node === 'Update Published Content') {
+          throw new Error('Fixture callback unavailable before persistence');
+        }
+        if (callbackFailure === 'reread-fails' && node === 'Verify Content Status After Publish Error') {
+          throw new Error('Fixture reconciliation read unavailable');
+        }
+        const agent = api();
+        const operation = method === 'GET' ? agent.get(target.pathname) :
+          method === 'PATCH' ? agent.patch(target.pathname) : agent.post(target.pathname);
+        const response = await operation.set('x-api-key', serviceKey).send(body);
+        if (response.status >= 400) throw new Error(`Fixture Backend HTTP ${response.status}`);
+        if (callbackFailure === 'after-write' && node === 'Update Published Content') {
+          throw new Error('Fixture callback response lost after persistence');
+        }
+        return response.body;
+      },
+    };
+  }
+
+  const webhook = (post: Json) => ({ contentId: post._id, contentRevision: post.contentRevision });
+
+  it('T03-09 uses real MongoDB claim with two concurrent workflow calls and sends to the stub at most once', async () => {
+    const post = await eligible();
+    const { http, provider } = providerFixture();
+    const results = await Promise.allSettled([
+      runWf03(webhook(post), http, true), runWf03(webhook(post), http, true),
+    ]);
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect(provider).toHaveBeenCalledTimes(1);
+    expect((await model.findById(post._id).lean())?.status).toBe(ContentStatus.PUBLISHED);
+  });
+
+  it('T03-10 blocks pending attempts and inconsistent APPROVED legacy rows in reconciliation', async () => {
+    const post = await eligible();
+    await claim(post).expect(200);
+    expect((await claim(post).expect(409)).body.code).toBe('PUBLISHING');
+    await model.updateOne({ _id: post._id }, { $set: { status: 'APPROVED' } });
+    expect((await claim(post).expect(409)).body.code).toBe('RECONCILIATION_REQUIRED');
+  });
+
+  it('T03-11 default SIMULATION writes a simulation log and leaves real publishing state unchanged', async () => {
+    const post = await eligible();
+    const { http, provider } = providerFixture();
+    const visited = await runWf03({ ...webhook(post), publishingMode: 'LIVE' }, http);
+    expect(visited).toContain('Save Simulation Log');
+    expect(visited).not.toContain('Claim Content for Publishing');
+    expect(provider).not.toHaveBeenCalled();
+    expect(await logs.findOne({ contentId: post._id }).lean()).toMatchObject({
+      logStatus: 'SIMULATED', publishingMode: 'SIMULATION',
+    });
+    expect(await model.findById(post._id).lean()).toMatchObject({
+      status: 'APPROVED', reconciliationStatus: 'NOT_REQUIRED', facebookPostId: '', publishedAt: null,
+    });
+    await api().post('/api/publishing-logs').send({}).expect(401);
+  });
+
+  (syncFixture ? it : it.skip)('T031-01 sync candidate only writes simulation logs even with LIVE input', async () => {
+    const post = await eligible();
+    const definition = JSON.parse(readFileSync(syncFixture!, 'utf8'));
+    const { http, provider } = providerFixture();
+    const before = await model.findById(post._id).lean();
+    const simulated = await runWf03({ ...webhook(post), publishingMode: 'LIVE' }, http, false, definition);
+    expect(simulated).toContain('Save Simulation Log');
+    const forced = await runWf03(webhook(post), http, true, definition);
+    expect(forced.at(-1)).toBe('Check Publishing Mode');
+    for (const path of [simulated, forced]) {
+      expect(path).not.toContain('Claim Content for Publishing');
+      expect(path).not.toContain('Update Published Content');
+    }
+    expect(provider).not.toHaveBeenCalled();
+    expect(await logs.find({ contentId: post._id }).lean()).toEqual([
+      expect.objectContaining({ logStatus: 'SIMULATED', publishingMode: 'SIMULATION' }),
+    ]);
+    expect(await model.findById(post._id).lean()).toEqual(before);
+  });
+
+  it.each(['before-write', 'after-write', 'reread-fails'] as const)(
+    'T03-12 callback fails %s without provider retry',
+    async (failure) => {
+      const post = await eligible();
+      const { http, provider } = providerFixture(failure);
+      const visited = await runWf03(webhook(post), http, true);
+      expect(provider).toHaveBeenCalledTimes(1);
+      expect(visited).toContain('Verify Content Status After Publish Error');
+      if (failure === 'after-write') {
+        expect(visited).not.toContain('Mark Needs Manual Review');
+        expect(await model.findById(post._id).lean()).toMatchObject({ status: 'PUBLISHED', reconciliationStatus: 'CONFIRMED' });
+      } else {
+        expect(visited).toContain('Mark Needs Manual Review');
+        expect(await model.findById(post._id).lean()).toMatchObject({
+          status: 'PUBLISHING', reconciliationStatus: 'NEEDS_MANUAL_REVIEW', bufferPostId: 'fixture-buffer',
+        });
+      }
+      await claim(post).expect(409);
+    },
+  );
+
+  it.each(['pending', 'timeout'] as const)('T03-12 provider %s leaves the claim held for reconciliation', async (outcome) => {
+    const post = await eligible();
+    const { http, provider } = providerFixture(undefined, outcome);
+    const visited = await runWf03(webhook(post), http, true);
+    expect(visited).toContain('Mark Needs Manual Review');
+    expect(visited).not.toContain('Update Published Content');
+    expect(provider).toHaveBeenCalledTimes(1);
+    expect(await model.findById(post._id).lean()).toMatchObject({
+      status: 'PUBLISHING', reconciliationStatus: 'NEEDS_MANUAL_REVIEW', facebookPostId: '', publishedAt: null,
+    });
+    await claim(post).expect(409);
+  });
+
+  it('T03-14 reads legacy documents without inferring medical verification', async () => {
+    const legacy = await model.create({
+      title: 'Legacy', topic: 'Fixture', body: 'Legacy content', status: 'APPROVED',
+      reviewStatus: 'HUMAN_APPROVED', requiresHumanReview: false, medicalReview: { ...ai, decision: 'APPROVED' },
+    });
+    const found = await api().get(endpoint(legacy.id)).expect(200);
+    expect(found.body.publishingEligibility.code).toBe('MEDICAL_VERIFICATION_REQUIRED');
+    expect(found.body.medicalVerification).toBeUndefined();
+    await claim(found.body).expect(409);
+  });
+});

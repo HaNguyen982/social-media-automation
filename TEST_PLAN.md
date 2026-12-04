@@ -1,0 +1,113 @@
+# Kế hoạch kiểm thử và nghiệm thu
+
+## Môi trường và cách ghi kết quả
+
+Unit test dùng mô hình/service giả lập. Integration và E2E dùng MongoDB, n8n, biến môi trường và volume riêng, credential thử hoặc provider stub. Giữ lịch/thực thi tự động ngoài môi trường thử ở trạng thái hiện có. Chạy WF03 SIMULATION sau khi xác nhận mode và đích ghi log. Dùng stub thay HTTP Buffer cho nhánh REAL trong môi trường cô lập để kiểm chứng atomic claim và callback. Chỉ test đăng thật trên Fanpage được cho phép riêng, sau khi các ca chống trùng PASS.
+
+Ghi ID, requirement, build/export, giờ, môi trường, dữ liệu fixture, kết quả PASS/FAIL, thời gian chạy và trace/HTTP/DB state đã lọc. NOT RUN dành cho ca chưa thực hiện. BLOCKED phải có lý do và điều kiện mở khóa. Phase 00 ghi riêng các probe chỉ đọc tại [PROGRESS.md](PROGRESS.md).
+
+## Unit và integration
+
+| ID | Loại / phase | Thao tác và điều kiện PASS |
+| --- | --- | --- |
+| U01 | Unit / 03 | Duyệt PENDING_REVIEW có AI NEEDS_REVIEW giữ nguyên AI decision, cập nhật editorial state/reviewer/time. Phê duyệt lặp trả 409. |
+| U02 | Unit / 03 | Eligibility từ chối AI REJECTED, AI thiếu, cờ review chưa xong, dữ liệu legacy thiếu metadata, bài đã gửi và reconciliation PENDING/NEEDS_MANUAL_REVIEW. NEEDS_REVIEW chỉ hợp lệ với xác minh đúng quyền và đúng phiên bản. |
+| U03 | Unit / 03 | UI hiển thị các lý do “Chờ xác minh y khoa”, “Cần đối soát” và “Đã tiếp nhận” đúng trạng thái API. Ẩn hành động khi bị chặn ở cả list và detail. |
+| I01 | MongoDB / 03 | Gửi hai claim cùng content ID có điều kiện trên MongoDB thử. Một thành công, một 409. State cuối PUBLISHING/PENDING, review không đổi. Chỉ một lượt đến provider stub. |
+| I02 | MongoDB / 03 | Callback hợp lệ chuyển PUBLISHED/CONFIRMED và lưu ID. Callback lặp hoặc sai trạng thái trả conflict hoặc cùng kết quả theo hợp đồng, giữ nguyên ID/thời điểm đã lưu. |
+| I03 | MongoDB / 03 | Duyệt và từ chối đồng thời một fixture, chỉ một kết quả được công nhận và lưu. Nội dung đã sửa không dùng lại xác minh phiên bản cũ. |
+| I04 | API / 04 | Tạo lịch với giờ hợp lệ, đọc lại sau reload. Tick lặp/cùng lúc chỉ có một job logic. Nếu chết giữa ghi job và callback, bản ghi giữ trạng thái đối soát, không tự gửi trùng. |
+| I05 | API / 05 | CRUD hai loại mục, từ chối phân loại/URL không hợp lệ, 404 mục thiếu. WF01 chỉ lấy context đã kiểm chứng và lưu URL nguồn gốc. |
+| I06 | Media / 06 | Một fixture render được MP4 H.264/AAC, SRT đồng bộ, file preview/phát mở lại được. Lỗi TTS/FFmpeg có trạng thái rõ, không sinh bản publishable. Thử phiên bản video chưa duyệt. |
+
+## Workflow, bảo mật và regression
+
+| ID | Phase | Thao tác và điều kiện PASS |
+| --- | --- | --- |
+| W01 | 05, 09 | Trigger WF01 qua Generator với chủ đề fixture. Kết nối Ollama, parse/validate, giữ AI medical record, lưu bản chờ duyệt. Thử timeout và phản hồi AI lỗi. |
+| W02 | 03, 09 | WF02 xử lý fixture approve/reject riêng, ID sai và bài đã xử lý. Form được giới hạn truy cập theo cấu hình thử và không cấp quyền xác minh y khoa ngầm. |
+| W03 | 03, 09 | WF03 từ UI báo tiếp nhận. SIMULATION ghi log mô phỏng, giữ Facebook ID/ngày đăng rỗng, không gọi Buffer. Với REAL→stub chạy claim, mapping ID/link và callback. |
+| W04 | 03, 09 | Stub trả queued, timeout, thiếu link, permalink ngoài mẫu và callback DB lỗi. Không kết luận đăng thành công khi thiếu bằng chứng. Đọc lại trạng thái sau callback lỗi, đưa vào đối soát nếu chưa xác nhận và không gửi lại. |
+| W05 | 04, 09 | Schedule Trigger chạy hai mốc ở timezone demo. Tick lặp không sinh bài/job trùng. Lịch đăng bỏ qua bài chưa xác minh và không chọn bài đang đối soát. |
+| W06 | 09 | So sánh phiên bản export và runtime đã lọc. Đếm node nối từ trigger trên từng graph, loại disabled/orphan. Kiểm chứng ba workflow có ≥12 node có chức năng mỗi workflow. |
+| S01 | 03, 09 | Không có session, Origin sai, key nội bộ sai hoặc quyền reviewer thiếu đều bị từ chối bằng mã phù hợp. Thao tác sai auth chạy trên fixture hoặc stub cô lập. Key không hiện ở client, response hoặc log. |
+| S02 | 07, 08, 09 | Từ bên ngoài, GET nội dung quản trị yêu cầu auth và endpoint log/callback/editor/DB được giới hạn. Giới hạn route preview/media và kiểm tra HTTPS, quyền truy cập n8n form, Origin sau proxy. |
+| R01 | 03, 07, 09 | Bản ghi cũ APPROVED/HUMAN_APPROVED vẫn đọc được. Bản PUBLISHED giữ URL và ngày. Mọi bản thiếu xác minh cho phiên bản hiện tại đều bị chặn, kể cả AI APPROVED. |
+| R02 | 05, 06, 09 | Nguồn mẫu có provenance, tài nguyên media có quyền sử dụng, không có dữ liệu bệnh nhân. Thay phiên bản script/video yêu cầu duyệt lại đúng phần. |
+
+## E2E, triển khai và demo
+
+| ID | Điều kiện PASS |
+| --- | --- |
+| E01 | Đăng nhập → Generator → bài fixture → duyệt biên tập → xác minh theo quyền khi cần → WF03 SIMULATION → log/trạng thái UI. Quay lại màn hình vẫn thấy dữ liệu thật. |
+| E02 | Chạy lịch tạo và lịch xuất bản môi trường thử, Calendar khớp thời điểm và trạng thái, tick trùng không làm phát sinh tác vụ trùng. |
+| E03 | Tạo mục kiến thức có nguồn → tạo bài/script → render video → preview → duyệt → kiểm soát eligibility video, chạy adapter ở stub nếu có. |
+| E04 | Test live được phép riêng. Đối chiếu Buffer ID, Facebook URL/ID, thời điểm và DB. Với video, file HTTPS còn truy cập được khi Buffer đọc, đúng định dạng và xác minh có media trên Fanpage. Chấm text và video riêng. |
+| D01 | Trên VPS được phép, chạy health HTTPS, truy vấn DB qua Frontend, xác nhận cổng nội bộ và thử Ollama/render theo tài nguyên. Nếu chưa có VPS, chỉ nghiệm thu tính đầy đủ của cấu hình/runbook. |
+| D02 | Restore backup MongoDB, n8n và media vào môi trường mới tách biệt và kiểm tra quyền/key qua credential thử. Ghi thời điểm, phiên bản và kết quả tái tạo. |
+
+Checklist demo Phase 09 theo E01 → E02 → E03, sau đó đối chiếu trạng thái E04/D01/D02. Đính kèm kết quả thực tế theo Requirement ID. E2E scaffold sử dụng AppModule và cấu hình MongoDB của môi trường, cần cách ly trước khi chạy. [Jest](backend/jest.config.ts) · [E2E bootstrap](backend/test/app.e2e-spec.ts#L10)
+
+## Regression Phase 03
+
+Từ thư mục `backend`, chạy `PHASE03_TEST_MONGOD=/đường-dẫn-tuyệt-đối/mongod npm test -- --runInBand`. Bộ fixture khởi động một MongoDB riêng dưới `/tmp`, tạo Unix socket riêng và khởi tạo module NestJS với cấu hình test. Khi thiếu biến này, Jest skip suite tích hợp. Không dùng URI của dự án. Bộ fixture WF03 diễn giải node Code, Set, IF, HTTP và cạnh đã checkout. Nó chuyển HTTP Backend qua Supertest và Buffer sang stub. Việc kiểm chứng cách n8n runtime thực thi credential, routing và expression vẫn là mốc riêng.
+
+Từ thư mục `frontend`, chạy `node --test test/phase03-publishing-status.test.cjs`. Test render thông báo API, trạng thái khi thiếu hợp đồng Backend và việc dùng component chung trong danh sách/chi tiết. Kiểm tra build từng ứng dụng bằng `npm run build`. Frontend có thể build trong bản sao tạm và không sao chép env runtime.
+
+| ID | Hành vi và bằng chứng |
+| --- | --- |
+| T03-01 | Approve giữ nguyên AI; approve/reject đồng thời chỉ một transition thành công. |
+| T03-02 | AI NEEDS_REVIEW hoặc APPROVED cùng duyệt biên tập vẫn bị chặn khi thiếu xác minh. |
+| T03-03 | API từ chối thiếu key, dùng internal key cho vai reviewer, body tự chỉ định danh tính và cấu hình reviewer thiếu. |
+| T03-04 | Xác minh lưu identity từ cấu hình, decision, giờ, ghi chú, nguồn, fingerprint và lịch sử. |
+| T03-05 | Xác minh đạt đúng phiên bản mở gate khi đủ điều kiện, AI REJECTED vẫn chặn. |
+| T03-06 | Quyết định xác minh mới nhất bị từ chối chặn claim. |
+| T03-07 | Đổi nguồn làm fingerprint cũ mất hiệu lực, không thể gửi lại revision cũ. |
+| T03-08 | Callback thiếu/sai attempt bị chặn với claim mới. Bài đã đăng không claim lại. |
+| T03-09 | Hai lượt WF03 cùng bài, MongoDB fixture chỉ cấp một claim và provider stub chỉ nhận một lần. |
+| T03-10 | PUBLISHING/PENDING và APPROVED bị lệch trạng thái đối soát đều chặn claim. |
+| T03-11 | SIMULATION mặc định bỏ qua claim, chỉ ghi log SIMULATED và giữ nguyên trạng thái đăng thật. |
+| T03-12 | Callback lỗi trước/sau ghi, đọc lại lỗi và provider pending/timeout không sinh lần gửi thứ hai. |
+| T03-13 | UI render nguyên lý do từ Backend và hiện trạng thái rõ khi không nhận được hợp đồng. |
+| T03-14 | Bản ghi legacy đọc được và không được tự cấp xác minh. |
+| T03-15 | Backend và Frontend build thành công. |
+
+Ghi kết quả chạy trong [PROGRESS.md](PROGRESS.md) và [báo cáo Phase 03](docs/PHASE_03_REPORT.md).
+
+## T031-01 — Candidate WF03 với provider stub
+
+Chạy từ root repository. Helper `--self-test` chỉ ghép JSON fixture, kiểm tra guard và xuất candidate thử trong thư mục tạm riêng. Dùng binary `mongod` có sẵn. Jest khởi tạo MongoDB fixture qua Unix socket và chuyển mọi HTTP node sang Backend fixture hoặc provider stub.
+
+```bash
+set -euo pipefail
+result="$(./scripts/phase03_1_workflow_sync.py --self-test)"
+printf '%s\n' "$result"
+fixture="$(printf '%s\n' "$result" | sed -n 's/^FIXTURE_CANDIDATE=//p')"
+test -f "$fixture"
+cd backend
+PHASE03_TEST_MONGOD=/đường-dẫn-tuyệt-đối/mongod \
+  PHASE031_TEST_WF03_FIXTURE="$fixture" npm test -- --runInBand --runTestsByPath test/phase03-publishing.spec.ts
+```
+
+- **PASS** khi request có payload `publishingMode=LIVE` vẫn tạo đúng một log `SIMULATED / SIMULATION`, fixture cố tình ép LIVE dừng tại mode gate và provider stub nhận 0 request. Không đi tới claim, update published hay đánh dấu đối soát. So sánh bản ghi trước/sau phải bằng nhau.
+- **PASS kiểm tra preflight** khi thử PTY không echo key, API fixture chỉ nhận GET, schema Swagger của instance hỗ trợ GET version và `publishIfActive=false`, và candidate fixture dùng quyền thư mục/tệp `0700/0600`. Các kiểm tra này không xác nhận quyền ghi hoặc trạng thái graph runtime.
+- **Nghiệm thu n8n cô lập khi có môi trường thử riêng**. Dùng cùng version n8n, DB và Backend fixture riêng, cấu hình test, endpoint provider stub nội bộ và chặn egress tới Buffer/Facebook. Dùng bản sao candidate với webhook path fixture và hai credential HTTP test, giữ LIVE bị ngắt. Trước/sau trigger, đối chiếu content, log và các counter của Backend/provider. Thử payload yêu cầu LIVE, mode SIMULATION và sai fingerprint. PASS khi chỉ ca hợp lệ ghi log, sai fingerprint bị chặn và cả ba ca có 0 provider, claim hay callback publish. Chỉ dùng test harness hoặc instance cô lập cho ca ép mode LIVE.
+
+Kết quả phiên này gồm 19/19 Jest PASS với binary MongoDB 7.0.28 fixture. Nghiệm thu trên engine n8n cô lập vẫn NOT VERIFIED. [Quy trình đồng bộ](docs/PHASE_03_1_WORKFLOW_SYNC.md)
+
+## T031-02 — Guarded draft update với mock n8n API
+
+Chạy từ root repository bằng `python3 -B scripts/test_phase03_1_workflow_sync.py -v`. Mock thay HTTPConnection và ghi lại method/path. Kiểm tra chỉ một PUT đến đúng WF03 draft, có `publishIfActive=false`, snapshot (file `0600`, thư mục `0700`) tồn tại trước PUT và GET cuối trả revision mới đúng payload, còn unpublished.
+
+Các ca chặn gồm từ chối xác nhận, đổi hash trong lúc chờ, file không an toàn, mapping credential hoặc cạnh LIVE bị sửa, revision/activation đổi trước PUT, dữ liệu snapshot chứa key và đích PUT khác WF03. Với PUT mất phản hồi hoặc GET cuối lệch, PASS khi đọc lại một lần, giữ snapshot và không retry.
+
+**Kết quả** 14/14 mock test PASS. T031-01 cũng đã chạy lại trực tiếp trên candidate có SHA-256 `d806aea5b3a4943e2a0356025339445fdb38e31aaed531e4b9c20f8db9badf56`, suite 19/19 Jest PASS với MongoDB riêng và provider stub. Không gửi PUT n8n thật. [Runbook guarded update](docs/PHASE_03_1_WORKFLOW_SYNC.md#candidate-và-guarded-draft-update)
+
+## T031-03 — Candidate đã sửa và validation đầy đủ
+
+- **Schema PASS** với request schema Swagger 1.1.1 đang phục vụ. Validator kiểm tra trường bắt buộc, kiểu, enum, độ dài, format, object/list lồng nhau, `anyOf`, nullable và trường chỉ đọc. Swagger để mở nội dung bên trong một số trường như node `parameters` và `connections`. Hai phần này còn được đối chiếu nguyên vẹn với candidate đã rà và kiểm tra graph riêng.
+- **Diff PASS** khi candidate mới bằng chính xác candidate đã rà sau khi bỏ `description: null`. SHA-256 mới là `377d61b8a875b0f09ba85c5ec882121c6b730880274b3b84fc53e2ffdd721d79`. Không viết lại file sự cố.
+- **Mock PASS 30/30**. Chạy `python3 -B scripts/test_phase03_1_workflow_sync.py -v` và `python3 -B scripts/test_phase03_1_workflow_diagnose.py -v` từ root. Bao gồm 27 ca trước và 3 ca mới về constraint lồng nhau, nullable/union/read-only và HTTP 400 với field path đã lọc. Mock xác nhận helper chỉ PUT một lần và GET đối chiếu ngay sau lỗi.
+- **Tích hợp PASS 19/19**. Chạy T031-01 với `PHASE031_TEST_WF03_FIXTURE=/tmp/sma-wf03-preflight-xz08kjn0/wf03.draft.put.json` và MongoDB fixture. Payload yêu cầu LIVE vẫn chỉ ghi log. Khi test ép mode LIVE, candidate dừng tại mode gate. Không claim, callback cập nhật published hoặc gọi provider.
+
+Kết quả có phạm vi validation cục bộ, mock HTTP và graph fixture. PUT runtime và test trên engine n8n chưa chạy. [Runbook candidate mới](docs/PHASE_03_1_WORKFLOW_SYNC.md#cổng-hiện-tại--candidate-đã-sửa)

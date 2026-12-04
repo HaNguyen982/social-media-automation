@@ -6,7 +6,9 @@ import {
   ContentStatus,
   ReconciliationStatus,
 } from "@/types/content";
-import { contentsService } from "@/services/contents.service";
+import { contentsService, isMockMode } from "@/services/contents.service";
+import { MedicalVerificationPanel } from "./medical-verification-panel";
+import { PublishingStatus } from "./publishing-status";
 import {
   getContentStatusBadge,
   getMedicalReviewBadge,
@@ -93,7 +95,7 @@ export function PostsManager({
       const msg =
         err instanceof Error
           ? err.message
-          : "Không thể kết nối đến máy chủ NestJS tại http://localhost:3000";
+          : "Không thể tải nội dung từ Backend.";
       setError(msg);
       setPosts([]);
     } finally {
@@ -109,41 +111,25 @@ export function PostsManager({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialPosts.length, initialError]);
 
-  /**
-   * Determine whether a post is eligible for publishing via WF03:
-   * - Must have ContentStatus.APPROVED
-   * - Must not have reconciliationStatus === NEEDS_MANUAL_REVIEW or PENDING
-   * - Must not require human review (requiresHumanReview === false or falsy)
-   * - If reviewStatus is present, must be 'HUMAN_APPROVED'
-   * - If medicalReview.decision is present, must be 'APPROVED'
-   * - Must not already have facebookPostId or publishedAt
-   */
-  const isPostEligibleForPublish = (post: ContentItem): boolean => {
-    if (post.status !== ContentStatus.APPROVED) return false;
-    if (
-      post.reconciliationStatus === ReconciliationStatus.NEEDS_MANUAL_REVIEW ||
-      post.reconciliationStatus === ReconciliationStatus.PENDING
-    ) {
-      return false;
-    }
-    if (post.requiresHumanReview === true) return false;
-    if (post.reviewStatus && post.reviewStatus !== "HUMAN_APPROVED") return false;
-    if (post.medicalReview?.decision && post.medicalReview.decision !== "APPROVED") return false;
-    if (post.facebookPostId || post.publishedAt) return false;
-    return true;
+  const mockMode = isMockMode();
+  const isPostEligibleForPublish = (post: ContentItem) =>
+    !mockMode && Boolean(post.contentRevision) && post.publishingEligibility?.eligible === true;
+
+  const updatePost = (updated: ContentItem) => {
+    setPosts((previous) => previous.map((post) => post._id === updated._id ? updated : post));
+    setSelectedPost((previous) => previous?._id === updated._id ? updated : previous);
   };
 
   const executeApprove = async (id: string) => {
+    if (mockMode) return;
     try {
       setProcessingId(id);
       setActionWarning(null);
       const updated = await contentsService.approveContent(id, {
-        reviewer: "HUMAN_REVIEWER",
-        reviewMessage: "Đã phê duyệt đạt tiêu chuẩn y tế & sẵn sàng cho WF03 xuất bản.",
+        reviewMessage: "Đã duyệt biên tập qua Frontend.",
       });
-      setPosts((prev) => prev.map((p) => (p._id === id ? updated : p)));
-      if (selectedPost?._id === id) setSelectedPost(updated);
-      setActionSuccess(`Đã phê duyệt bài viết ${id.slice(-6)} thành công! Bài viết đã đủ điều kiện cho n8n WF03.`);
+      updatePost(updated);
+      setActionSuccess("Đã duyệt biên tập. " + (updated.publishingEligibility?.message ?? ""));
       setTimeout(() => setActionSuccess(null), 5000);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Thao tác phê duyệt thất bại";
@@ -155,15 +141,14 @@ export function PostsManager({
   };
 
   const executeReject = async (id: string) => {
+    if (mockMode) return;
     try {
       setProcessingId(id);
       setActionWarning(null);
       const updated = await contentsService.rejectContent(id, {
-        reviewer: "HUMAN_REVIEWER",
-        reviewMessage: "Từ chối: Chưa đạt tiêu chuẩn lâm sàng hoặc thiếu cảnh báo.",
+        reviewMessage: "Đã từ chối biên tập qua Frontend.",
       });
-      setPosts((prev) => prev.map((p) => (p._id === id ? updated : p)));
-      if (selectedPost?._id === id) setSelectedPost(updated);
+      updatePost(updated);
       setActionSuccess(`Đã từ chối bài viết ${id.slice(-6)}.`);
       setTimeout(() => setActionSuccess(null), 5000);
     } catch (err: unknown) {
@@ -175,11 +160,12 @@ export function PostsManager({
     }
   };
 
-  const executePublish = async (id: string) => {
+  const executePublish = async (post: ContentItem) => {
+    if (!post.contentRevision || !isPostEligibleForPublish(post)) return;
     try {
-      setProcessingId(id);
+      setProcessingId(post._id);
       setActionWarning(null);
-      const res = await contentsService.triggerPublishFacebook(id);
+      const res = await contentsService.triggerPublishFacebook(post._id, post.contentRevision);
 
       // Do NOT optimistically update status to PUBLISHED or PUBLISHING.
       // Show notification received from server endpoint.
@@ -236,9 +222,9 @@ export function PostsManager({
   const tabsList = [
     { key: "ALL", label: "Tất cả" },
     { key: ContentStatus.PENDING_REVIEW, label: "Chờ duyệt" },
-    { key: ContentStatus.APPROVED, label: "Đã duyệt" },
+    { key: ContentStatus.APPROVED, label: "Đã duyệt biên tập" },
     { key: ContentStatus.PUBLISHING, label: "Đang xuất bản" },
-    { key: ContentStatus.PUBLISHED, label: "Đã đăng" },
+    { key: ContentStatus.PUBLISHED, label: "Đã xuất bản" },
     { key: ContentStatus.REJECTED, label: "Từ chối" },
     ...(tabCounts.NEEDS_MANUAL_REVIEW > 0
       ? [{ key: "NEEDS_MANUAL_REVIEW", label: "Cần đối soát" }]
@@ -255,7 +241,7 @@ export function PostsManager({
             Quản Lý Bài Viết
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-            Dữ liệu trực tiếp từ NestJS Backend API (`/api/contents`) • Giám sát thẩm định y khoa & điều phối xuất bản WF03
+            Theo dõi đánh giá AI, duyệt biên tập, xác minh y khoa và xuất bản.
           </p>
         </div>
 
@@ -265,7 +251,7 @@ export function PostsManager({
             className="text-xs px-2.5 py-1 gap-1.5 border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-medium"
           >
             <Server className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            <span>NestJS API: http://localhost:3000</span>
+            <span>{mockMode ? "Dữ liệu mẫu" : "API qua Frontend"}</span>
           </Badge>
 
           <Button
@@ -323,9 +309,9 @@ export function PostsManager({
               <div className="pt-2 text-xs space-y-1 text-rose-800 dark:text-rose-300">
                 <p className="font-medium">Hướng dẫn kiểm tra:</p>
                 <ul className="list-disc list-inside space-y-0.5">
-                  <li>Xác nhận backend NestJS đang chạy trên cổng 3000 (`social-media-content-api`).</li>
+                  <li>Xác nhận Frontend kết nối được dịch vụ Backend.</li>
                   <li>Xác nhận MongoDB đang hoạt động bình thường.</li>
-                  <li>Xác nhận cấu hình `NEXT_PUBLIC_API_URL=http://localhost:3000` trong `.env.local`.</li>
+                  <li>Kiểm tra cấu hình `INTERNAL_BACKEND_URL` của Frontend.</li>
                 </ul>
               </div>
             </div>
@@ -407,8 +393,8 @@ export function PostsManager({
               <TableRow className="bg-muted/40 hover:bg-muted/40">
                 <TableHead className="text-xs font-semibold">ID & Tiêu đề bài viết</TableHead>
                 <TableHead className="text-xs font-semibold hidden md:table-cell">Chủ đề</TableHead>
-                <TableHead className="text-xs font-semibold">Thẩm định Y khoa</TableHead>
-                <TableHead className="text-xs font-semibold">Kiểm duyệt</TableHead>
+                <TableHead className="text-xs font-semibold">Đánh giá AI</TableHead>
+                <TableHead className="text-xs font-semibold">Duyệt biên tập</TableHead>
                 <TableHead className="text-xs font-semibold">Trạng thái</TableHead>
                 <TableHead className="text-xs font-semibold">Thời gian</TableHead>
                 <TableHead className="text-xs font-semibold text-right pr-6">Thao tác</TableHead>
@@ -534,6 +520,7 @@ export function PostsManager({
                           >
                             {statusMeta.label}
                           </Badge>
+                          <PublishingStatus eligibility={post.publishingEligibility} />
                           {post.reconciliationStatus &&
                             post.reconciliationStatus !== ReconciliationStatus.NOT_REQUIRED && (
                               <span
@@ -570,9 +557,7 @@ export function PostsManager({
                           </Button>
 
                           {/* Approve Action with Confirmation */}
-                          {post.status !== ContentStatus.APPROVED &&
-                            post.status !== ContentStatus.PUBLISHED &&
-                            post.status !== ContentStatus.PUBLISHING && (
+                          {!mockMode && post.status === ContentStatus.PENDING_REVIEW && (
                               <Button
                                 variant="outline"
                                 size="sm"
@@ -587,9 +572,7 @@ export function PostsManager({
                             )}
 
                           {/* Reject Action with Confirmation */}
-                          {post.status !== ContentStatus.REJECTED &&
-                            post.status !== ContentStatus.PUBLISHED &&
-                            post.status !== ContentStatus.PUBLISHING && (
+                          {!mockMode && post.status === ContentStatus.PENDING_REVIEW && (
                               <Button
                                 variant="outline"
                                 size="sm"
@@ -603,66 +586,16 @@ export function PostsManager({
                               </Button>
                             )}
 
-                          {/* Publish Facebook Button for APPROVED posts */}
-                          {post.status === ContentStatus.APPROVED && (
-                            <>
-                              {isPublishEligible ? (
-                                <Button
-                                  variant="default"
-                                  size="sm"
-                                  disabled={isBusy}
-                                  onClick={() => setConfirmAction({ type: "publish", post })}
-                                  className="h-8 px-2.5 text-xs bg-blue-600 hover:bg-blue-700 text-white shadow-xs gap-1.5"
-                                  title="Gửi bài viết đến quy trình WF03 để đăng lên Fanpage Vitamin Sức Khỏe"
-                                >
-                                  {isBusy ? (
-                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                  ) : (
-                                    <Share2 className="w-3.5 h-3.5" />
-                                  )}
-                                  <span>Đăng Facebook</span>
-                                </Button>
-                              ) : post.reconciliationStatus ===
-                                ReconciliationStatus.NEEDS_MANUAL_REVIEW ? (
-                                <span
-                                  className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-500/20"
-                                  title="Bài viết đang ở trạng thái Cần đối soát Buffer. Vui lòng kiểm tra Fanpage trước khi thực hiện thao tác."
-                                >
-                                  <AlertTriangle className="w-3 h-3 text-rose-500 shrink-0" />
-                                  <span>Cần đối soát</span>
-                                </span>
-                              ) : (
-                                <span
-                                  className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20"
-                                  title="Bài viết chưa đáp ứng toàn bộ điều kiện duyệt y khoa hoặc đang chờ xác nhận."
-                                >
-                                  <AlertCircle className="w-3 h-3 text-amber-500 shrink-0" />
-                                  <span>Chưa đủ điều kiện</span>
-                                </span>
-                              )}
-                            </>
-                          )}
-
-                          {/* Status indicator for PUBLISHING posts */}
-                          {post.status === ContentStatus.PUBLISHING && (
-                            <span
-                              className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border border-cyan-500/20"
-                              title="Bài viết đang được n8n WF03 khóa nguyên tử và xử lý đăng Buffer."
+                          {isPublishEligible && (
+                            <Button
+                              size="sm"
+                              disabled={isBusy}
+                              onClick={() => setConfirmAction({ type: "publish", post })}
+                              className="h-8 gap-1.5 px-2.5 text-xs"
                             >
-                              <RefreshCw className="w-3 h-3 text-cyan-600 animate-spin shrink-0" />
-                              <span>WF03 đang xử lý</span>
-                            </span>
-                          )}
-
-                          {/* Status indicator for PUBLISHED posts */}
-                          {post.status === ContentStatus.PUBLISHED && (
-                            <span
-                              className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20"
-                              title="Bài viết đã được đăng thành công lên Facebook Fanpage."
-                            >
-                              <Check className="w-3 h-3 text-emerald-600 shrink-0" />
-                              <span>Đã xuất bản</span>
-                            </span>
+                              {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Share2 className="w-3.5 h-3.5" />}
+                              Đăng Facebook
+                            </Button>
                           )}
                         </div>
                       </TableCell>
@@ -722,10 +655,10 @@ export function PostsManager({
                     <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
                     <div className="space-y-1">
                       <p className="font-semibold">
-                        Kênh xuất bản đích: Fanpage &ldquo;Vitamin Sức Khỏe&rdquo;
+                        Kênh xuất bản theo cấu hình WF03
                       </p>
                       <p className="leading-relaxed text-blue-800 dark:text-blue-300">
-                        Yêu cầu sẽ được gửi an toàn đến webhook n8n WF03. n8n sẽ thực hiện kiểm tra quyền, tiến hành khóa trạng thái bài viết (<code>PUBLISHING</code>), gọi API Buffer và đối soát kết quả đăng thực tế lên Facebook.
+                        WF03 xử lý theo chế độ đã cấu hình. Mô phỏng chỉ ghi nhật ký. Khi đăng thật, Backend khóa bài trước khi WF03 gửi tới Buffer.
                       </p>
                     </div>
                   </div>
@@ -745,7 +678,7 @@ export function PostsManager({
                     size="sm"
                     className="text-xs bg-blue-600 hover:bg-blue-700 text-white gap-1.5"
                     disabled={processingId === confirmAction.post._id}
-                    onClick={() => executePublish(confirmAction.post._id)}
+                    onClick={() => executePublish(confirmAction.post)}
                   >
                     {processingId === confirmAction.post._id ? (
                       <>
@@ -776,7 +709,7 @@ export function PostsManager({
                     )}
                     <DialogTitle className="text-base sm:text-lg">
                       {confirmAction.type === "approve"
-                        ? "Xác Nhận Phê Duyệt Bài Viết Y Khoa"
+                        ? "Xác nhận duyệt biên tập"
                         : "Xác Nhận Từ Chối Bài Viết"}
                     </DialogTitle>
                   </div>
@@ -792,10 +725,10 @@ export function PostsManager({
                       <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                       <div className="space-y-1">
                         <p className="font-semibold">
-                          Cảnh báo điều phối tự động hóa n8n WF03:
+                          Bài vẫn cần xác minh y khoa
                         </p>
                         <p className="leading-relaxed text-amber-800 dark:text-amber-300">
-                          Khi được phê duyệt, bài viết sẽ cập nhật trạng thái <code>HUMAN_APPROVED</code> và <code>requiresHumanReview = false</code>. Bài viết sẽ đủ điều kiện để Admin nhấn nút &ldquo;Đăng Facebook&rdquo; hoặc để quy trình tự động xuất bản theo lịch trình.
+                          Duyệt biên tập giữ nguyên đánh giá của AI. Người được ủy quyền xác minh y khoa cần đánh giá phiên bản bài này trước khi xuất bản.
                         </p>
                       </div>
                     </div>
@@ -891,6 +824,8 @@ export function PostsManager({
               </DialogDescription>
             </DialogHeader>
 
+            <PublishingStatus eligibility={selectedPost.publishingEligibility} />
+
             {/* Reconciliation Warning Callout if NEEDS_MANUAL_REVIEW */}
             {selectedPost.reconciliationStatus === ReconciliationStatus.NEEDS_MANUAL_REVIEW && (
               <div className="p-3.5 rounded-lg border border-rose-500/40 bg-rose-500/10 text-rose-900 dark:text-rose-200 text-xs space-y-2">
@@ -902,7 +837,7 @@ export function PostsManager({
                     </p>
                     <p className="leading-relaxed">
                       {selectedPost.reconciliationNote ||
-                        "Hệ thống không nhận được xác nhận chính xác từ Buffer/Facebook. Vui lòng kiểm tra trực tiếp Fanpage 'Vitamin Sức Khỏe' và Buffer Dashboard trước khi thao tác tiếp."}
+                        "Hệ thống chưa xác nhận kết quả. Kiểm tra đúng Fanpage đã cấu hình và Buffer Dashboard trước khi thao tác tiếp."}
                     </p>
                     {selectedPost.bufferPostId && (
                       <p className="font-mono text-[11px] pt-1">
@@ -920,7 +855,7 @@ export function PostsManager({
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-foreground flex items-center gap-1.5">
                     <ShieldCheck className="w-4 h-4 text-emerald-500" />
-                    Đánh giá Y khoa (NestJS / Ollama Engine)
+                    Đánh giá y khoa của AI
                   </span>
                   <span
                     className={`font-semibold px-2 py-0.5 rounded text-[11px] border ${getMedicalReviewBadge(selectedPost.medicalReview.decision).badgeClass
@@ -953,7 +888,7 @@ export function PostsManager({
               <div className="flex items-center justify-between text-muted-foreground">
                 <span className="flex items-center gap-1">
                   <UserCheck className="w-3.5 h-3.5 text-primary" />
-                  Người kiểm duyệt: <strong className="text-foreground">{selectedPost.reviewer || "Chưa có"}</strong>
+                  Người duyệt biên tập: <strong className="text-foreground">{selectedPost.reviewer || "Chưa có"}</strong>
                 </span>
                 <span>
                   Thời điểm duyệt: {formatDate(selectedPost.reviewedAt)}
@@ -998,14 +933,14 @@ export function PostsManager({
             )}
 
             {/* Informational Box for PUBLISHING Posts */}
-            {selectedPost.status === ContentStatus.PUBLISHING && (
+            {selectedPost.publishingEligibility?.code === "PUBLISHING" && (
               <div className="p-3.5 rounded-lg border border-cyan-500/30 bg-cyan-50/50 dark:bg-cyan-950/30 text-xs space-y-1.5">
                 <div className="flex items-center gap-2 font-semibold text-cyan-800 dark:text-cyan-300">
                   <RefreshCw className="w-4 h-4 text-cyan-600 animate-spin" />
                   <span>Đang trong tiến trình khóa xuất bản WF03 (In-Flight Lock)</span>
                 </div>
                 <p className="text-cyan-700 dark:text-cyan-300 leading-relaxed">
-                  Bài viết đang được n8n WF03 khóa nguyên tử chống trùng lặp và gửi tới Buffer. Trạng thái sẽ chuyển thành <code>PUBLISHED</code> ngay khi nhận phản hồi xác nhận từ Facebook.
+                  Bài đã được khóa để tránh gửi trùng. Làm mới để xem kết quả. Nếu trạng thái kéo dài, cần kiểm tra execution và đối soát.
                 </p>
               </div>
             )}
@@ -1020,12 +955,23 @@ export function PostsManager({
               </div>
             </div>
 
+            {!mockMode && selectedPost.contentRevision &&
+              (selectedPost.publishingEligibility?.code.startsWith("MEDICAL_VERIFICATION_") ||
+               selectedPost.publishingEligibility?.eligible === true) && (
+              <MedicalVerificationPanel
+                key={`${selectedPost._id}:${selectedPost.contentRevision}`}
+                post={selectedPost}
+                onVerified={(updated) => {
+                  updatePost(updated);
+                  setActionSuccess("Đã lưu kết quả xác minh y khoa từ Backend.");
+                }}
+              />
+            )}
+
             {/* Modal Footer */}
             <DialogFooter className="gap-2 sm:gap-0 pt-2">
               <div className="flex items-center gap-2 w-full justify-between sm:justify-end">
-                {selectedPost.status !== ContentStatus.REJECTED &&
-                  selectedPost.status !== ContentStatus.PUBLISHED &&
-                  selectedPost.status !== ContentStatus.PUBLISHING && (
+                {!mockMode && selectedPost.status === ContentStatus.PENDING_REVIEW && (
                     <Button
                       variant="outline"
                       className="text-xs border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
@@ -1037,9 +983,7 @@ export function PostsManager({
                     </Button>
                   )}
 
-                {selectedPost.status !== ContentStatus.APPROVED &&
-                  selectedPost.status !== ContentStatus.PUBLISHED &&
-                  selectedPost.status !== ContentStatus.PUBLISHING && (
+                {!mockMode && selectedPost.status === ContentStatus.PENDING_REVIEW && (
                     <Button
                       className="text-xs bg-emerald-600 text-white hover:bg-emerald-700"
                       disabled={processingId === selectedPost._id}

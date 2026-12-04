@@ -70,7 +70,7 @@ export default async function DashboardPage() {
           badgeVariant: "warning",
         },
         {
-          title: "Thẩm Định Y Khoa",
+          title: "Đánh giá AI",
           value: "—",
           description: "Chờ kết nối máy chủ NestJS",
           icon: "ShieldCheck",
@@ -88,13 +88,13 @@ export default async function DashboardPage() {
           badgeVariant: "info",
         },
         {
-          title: "Đã Phê Duyệt / Xuất Bản",
+          title: "Đã duyệt biên tập / Xuất bản",
           value: `${totalApprovedAndPublished} bài`,
-          description: `${approvedOnlyCount} chờ n8n WF03 • ${publishedCount} đã đăng${
+          description: `${approvedOnlyCount} đã duyệt biên tập • ${publishedCount} đã đăng${
             publishingCount > 0 ? ` • ${publishingCount} đang khóa` : ""
           }`,
           icon: "CheckCircle2",
-          badge: "Bác sĩ phê duyệt",
+          badge: "Trạng thái bài",
           badgeVariant: "success",
         },
         {
@@ -106,11 +106,11 @@ export default async function DashboardPage() {
           badgeVariant: "warning",
         },
         {
-          title: "Chuẩn Y Khoa Tuyệt Đối",
+          title: "Đánh giá AI",
           value: `${medicalApprovedCount}/${totalContents} bài`,
-          description: `${medicalNeedsReviewCount} bài có ghi nhận 'NEEDS_REVIEW'`,
+          description: `${medicalApprovedCount} bài được AI đánh giá đạt · ${medicalNeedsReviewCount} bài được AI đề nghị xem lại`,
           icon: "ShieldCheck",
-          badge: "Thẩm định AI & BS",
+          badge: "Kết quả AI",
           badgeVariant: "neutral",
         },
       ];
@@ -128,7 +128,7 @@ export default async function DashboardPage() {
             </span>
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-            Giám sát quy trình sinh nội dung AI, thẩm định y khoa chuẩn mực và lịch xuất bản tự động qua n8n.
+            Theo dõi bài viết từ đánh giá AI và duyệt biên tập đến xác minh y khoa và xuất bản.
           </p>
         </div>
 

@@ -6,6 +6,7 @@ import { ContentsController } from './contents.controller';
 import { ContentsService } from './contents.service';
 import { Content, ContentSchema } from './schemas/content.schema';
 import { InternalApiKeyGuard } from '../auth/internal-api-key.guard';
+import { MedicalReviewerGuard } from '../auth/medical-reviewer.guard';
 
 @Module({
   imports: [
@@ -14,6 +15,6 @@ import { InternalApiKeyGuard } from '../auth/internal-api-key.guard';
     ]),
   ],
   controllers: [ContentsController],
-  providers: [ContentsService, InternalApiKeyGuard],
+  providers: [ContentsService, InternalApiKeyGuard, MedicalReviewerGuard],
 })
 export class ContentsModule { }

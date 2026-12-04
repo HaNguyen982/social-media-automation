@@ -1,0 +1,108 @@
+# Tiến độ và bằng chứng
+
+## Phase 00 — Đã được người dùng chấp nhận
+
+Kiểm tra ngày 03/12/2026 theo giờ host. Phạm vi gồm audit tĩnh và probe HTTP đọc. Smoke probe PASS theo từng dòng dưới đây. Jest, E2E nghiệp vụ, chạy workflow và đăng bài đều NOT RUN trong Phase 00. Phê duyệt Phase 00 và cho phép sửa source ở Phase 03 do người dùng cung cấp.
+
+| ID | Kiểm tra | Kết quả thực tế và phạm vi |
+| --- | --- | --- |
+| P00-01 | Hệ điều hành | PASS. `/etc/os-release` báo Ubuntu 24.04. |
+| P00-02 | Frontend | PASS. GET `127.0.0.1:13000/login` trả HTTP 200. Không gửi thông tin đăng nhập. |
+| P00-03 | n8n | PASS. GET `127.0.0.1:15678/healthz` và `/healthz/readiness` đều HTTP 200. Chưa đối chiếu workflow runtime. |
+| P00-04 | Frontend → Backend | PASS. GET `/api/backend/health` trên Frontend trả HTTP 200 và phản hồi đúng health controller. [HealthController](backend/src/health.controller.ts#L4). |
+| P00-05 | Frontend → Backend → MongoDB | PASS. GET `/api/backend/contents?status=PUBLISHED` trả HTTP 200 với JSON array. Chỉ ghi mã và kiểu JSON, không ghi nội dung bản ghi. [Controller](backend/src/contents/contents.controller.ts#L38), [Mongo query](backend/src/contents/contents.service.ts#L50). |
+| P00-06 | Ollama từ host | PASS trên `172.17.0.1:11434/api/tags`, HTTP 200 và có `qwen2.5:3b`. Probe `127.0.0.1:11434` FAIL với connection refused. `ss` xác nhận bind tại địa chỉ bridge. Đường n8n → Ollama NOT RUN. |
+| P00-07 | Docker runtime và workflow runtime | BLOCKED. `docker compose ls` báo permission denied ở Docker socket. Compose và export được audit tĩnh. Không có bằng chứng trực tiếp về container, volume, workflow activation, credential mapping hoặc URL thực tế. |
+| P00-08 | Workflow export | PASS đối với kiểm kê tĩnh. Có 5 JSON hợp lệ với node tổng WF01/WF02/WF03 Dynamic lần lượt 14/13/24, số node nối từ trigger bật là 13/13/24. Kiểm thử chức năng và đối chiếu runtime NOT RUN. |
+
+### Đối chiếu công việc đã báo cáo
+
+| Công việc | Kết luận Phase 00 |
+| --- | --- |
+| Docker hóa bốn dịch vụ, Docker networking | Dockerfiles và Compose hiện diện. Frontend/n8n HTTP PASS, Frontend → Backend → MongoDB PASS. Cấu hình mạng/port thực tế và health từng container chưa đối chiếu với Docker. |
+| MongoDB backup/restore | Truy vấn hiện tại PASS. Backup, restore, số lượng và tính đầy đủ dữ liệu chưa có biên bản đã lọc. |
+| n8n backup/restore, encryption key và credential migration | n8n readiness PASS. Cấu hình volume và biến key có trong Compose. Restore, key đúng và credential dùng được chưa được kiểm tra. |
+| Đồng bộ webhook secret, Backend API key, đổi URL workflow đang active | Tĩnh có server-side secret/key và thay đổi cấu hình là thông tin bàn giao. Chưa xác minh value parity, runtime auth hoặc webhook URL. Export còn target Backend qua host-gateway hoặc placeholder. |
+| n8n → Ollama | HTTP và model trên bridge đã xác nhận từ host. Chưa kiểm tra từ trong n8n. |
+| Sinh bài và duyệt bài từ Frontend | Có đường source và được báo cáo hoạt động. Chưa chạy ghi dữ liệu hoặc kiểm chứng một execution trong Phase 00. |
+| Đăng Facebook qua Buffer trước đây | README ghi đã đăng một bài. Handover xác định đây là môi trường trước. Chưa có trace/ID đã lọc đi kèm và chưa xác nhận đăng thật từ môi trường mới. [README](README.md#L30). |
+
+### Phase và blocker
+
+| Phase | Trạng thái | Chờ xử lý hoặc đầu vào |
+| --- | --- | --- |
+| 00 | Đã chấp nhận | Bằng chứng Phase 00 giữ nguyên phạm vi. |
+| 03 | READY FOR REVIEW | Source, export và kiểm thử cô lập đã hoàn tất. Xác minh thật chờ người được chỉ định. Docker và runtime workflow chưa cập nhật. |
+| 04 | Chưa bắt đầu | Hoàn thành gate Phase 03, xác nhận mốc giờ và chủ đề demo hoặc dùng mặc định sprint. |
+| 05 | Chưa bắt đầu | Nguồn mẫu và người duyệt provenance. |
+| 06 | Chưa bắt đầu | TTS có quyền, visual có license, năng lực render. Publish live cần quyền kênh thử và asset hosting phù hợp. |
+| 07 | Chưa bắt đầu | Hợp đồng API của Phase 03–06. |
+| 08 | Chưa bắt đầu / deploy thật BLOCKED | Chưa có bằng chứng VPS, quyền SSH, DNS/TLS và tài nguyên. |
+| 09 | Chưa bắt đầu | Môi trường thử cô lập và bằng chứng ca PASS/FAIL theo [TEST_PLAN.md](TEST_PLAN.md). |
+
+Git trước audit ở `main…origin/main`, có hai file Frontend đã sửa và năm file Docker/Compose chưa theo dõi. Danh sách và phạm vi ở [biên bản audit](docs/PHASE_00_AUDIT.md#phạm-vi-và-git). Không commit/push trong Phase 00.
+
+## Phase 03 — READY FOR REVIEW
+
+Bằng chứng độc lập của Phase 03 chỉ đến từ build, MongoDB fixture riêng, graph export với provider stub và một tiến trình Next.js tạm. Báo cáo hoạt động sinh bài, duyệt bài và lần đăng Facebook trước đây vẫn thuộc bằng chứng bàn giao ở Phase 00.
+
+| Mốc | Trạng thái | Bằng chứng |
+| --- | --- | --- |
+| Source Backend, Frontend và workflow exports | Hoàn tất | Có policy chung, xác minh theo fingerprint, claim theo attempt, UI theo lý do Backend và WF03 SIMULATION mặc định. [Báo cáo](docs/PHASE_03_REPORT.md) |
+| Regression Backend | PASS | `PHASE03_TEST_MONGOD=/tmp/social-media-phase03-mongo.Bp50M4/mongod npm test -- --runInBand` từ `backend`. 4 suite, 21 test PASS. MongoDB 7.0.28 qua Unix socket fixture, provider stub. |
+| Frontend render | PASS | `node --test frontend/test/phase03-publishing-status.test.cjs` từ root. 1 test PASS. |
+| Smoke Next.js fixture | PASS | Chạy `next start --hostname 127.0.0.1 --port <fixture-port>` từ bản build tạm với hai API đích loopback stub. Admin cookie, sai Origin, reviewer key, route log nội bộ, eligibility 409, fingerprint cũ và một webhook acknowledgement đều đúng. |
+| Build | PASS | `npm run build` tại Backend và bản sao Frontend ở `/tmp`, dùng Next 14.2.35. Frontend không dùng env runtime hoặc Backend thật. |
+| Docker deploy | NOT RUN | Cần phê duyệt rebuild/recreate riêng. Docker socket bị từ chối ở Phase 00. |
+| n8n runtime | NOT RUN | Chỉ kiểm thử graph export bằng fixture. Chưa sửa, import, activate hoặc thực thi workflow thật. |
+| Xác minh bởi người được ủy quyền | BLOCKED | Cần chỉ định reviewer đủ chuyên môn và provision credential riêng vào môi trường được phê duyệt. |
+| Đăng Facebook thật | NOT RUN | Chưa được phép chạy live. Không gọi Buffer/Facebook trong giai đoạn này. |
+| Legacy E2E scaffold (`npm run test:e2e`) | NOT RUN | Script này dùng AppModule và có thể kết nối MongoDB theo cấu hình môi trường. Các ca Phase 03 dùng module fixture riêng. |
+
+Lượt Jest đầu có 5 case workflow thất bại vì fixture dùng Date thay cho giao diện `$now.toISO()` của n8n. Đã sửa adapter và chạy lại. Lượt cuối đã bổ sung provider pending và timeout. Checksum xác nhận hai diff Frontend có trước audit và năm tệp Docker/Compose giữ nguyên.
+
+## PHASE 03.1 — READY FOR DEPLOYMENT APPROVAL
+
+Phase 03 source và kiểm thử cô lập được người dùng chấp nhận tạm thời. Rà soát tĩnh và HTTP GET trước triển khai đã hoàn tất. Frontend login, Backend health qua Next, đọc nội dung MongoDB và n8n health/readiness đều HTTP 200. Nội dung đang phục vụ chưa có hợp đồng Phase 03. Docker socket báo permission denied nên container/image ID, volume mapping thực tế và rollback image chưa được xác minh. Bản workflow đang publish và execution dở chưa đối chiếu, vì vậy cần cửa sổ bảo trì trước cutover.
+
+Người dùng đã phê duyệt sudo **chỉ đọc** cho inventory. Đã thử đúng nhóm lệnh được duyệt nhưng sudo yêu cầu terminal và mật khẩu, nên chưa thu được kết quả Docker hoặc xác minh image rollback. Chờ người vận hành chạy khối inventory trong terminal đã xác thực. Rebuild/recreate, thay đổi cấu hình reviewer, publish hoặc chạy workflow đều chưa thực hiện và cần phê duyệt riêng. [Cổng phê duyệt, lệnh triển khai và rollback](docs/PHASE_03_1_DEPLOYMENT.md)
+
+## PHASE 03.1 — READY FOR WORKFLOW SYNCHRONIZATION APPROVAL
+
+Người dùng xác nhận đã rebuild Backend và Frontend, Backend healthy, WF03 Dynamic unpublished, và có 0 execution chờ trước deployment. Hai tag rollback `social-media-automation-laptop-backend:pre-phase03` và `social-media-automation-laptop-frontend:pre-phase03`, SQLite integrity OK và số lượng backup 5 workflows/5 credentials là báo cáo của người dùng.
+
+Kiểm tra độc lập xác nhận Frontend login, Backend health, đọc nội dung và n8n readiness đều 200. API hiện trả 16/16 bản ghi có eligibility và fingerprint. Hai đường dẫn backup tồn tại. Docker socket vẫn từ chối, ba GET workflow trả 401, chưa kiểm chứng image local, revision/activation hiện tại, credential mapping và khả năng restore. Một bản ghi PUBLISHING đồng thời thuộc hai bản ghi NEEDS_MANUAL_REVIEW. Có thêm một bản ghi PUBLISHED/PENDING. Đã ghi kết quả bằng truy vấn GET, giữ nguyên dữ liệu.
+
+Regression MongoDB/provider stub 18/18 PASS, test render 1/1 PASS, Next build cô lập PASS. Sửa nhãn ở source, chưa recreate Frontend để áp dụng. Chỉ đề xuất đồng bộ draft WF03 theo đúng ID sau khi có snapshot xác thực và phê duyệt. [Kết quả, lệnh và cổng nghiệm thu](docs/PHASE_03_1_WORKFLOW_SYNC.md)
+
+## PHASE 03.1 — READY FOR WF03 DRAFT UPDATE APPROVAL
+
+Người vận hành xác nhận API n8n trả HTTP 200 với key được cấp. WF01 và WF02 active, có 14 và 13 node. WF03 Dynamic unpublished, có 24 node. Đã ghi đủ ID và revision biết trước trong tài liệu triển khai. [Bằng chứng người vận hành](docs/PHASE_03_1_DEPLOYMENT.md#bằng-chứng-n8n-bổ-sung-sau-triển-khai)
+
+Đã chuẩn bị helper GET-only. Kiểm tra nhập key không echo bằng PTY fixture, đối chiếu Swagger local và response workflow fixture đều PASS. Jest MongoDB cách ly/provider stub 19/19 PASS, gồm T031-01 chạy candidate từ helper. Runtime preflight có xác thực và nghiệm thu trên n8n cô lập chưa chạy trong phiên này. Chờ kết quả đã lọc từ lần chạy của người vận hành và phê duyệt riêng trước thao tác ghi draft WF03. [Helper và cổng nghiệm thu](docs/PHASE_03_1_WORKFLOW_SYNC.md#chạy-preflight-chỉ-đọc)
+
+## PHASE 03.1 — READY FOR GUARDED WF03 DRAFT UPDATE
+
+Người vận hành xác nhận authenticated preflight PASS. WF01 khớp toàn bộ, WF02 khác trigger, WF03 unpublished đúng revision `3e5fab6f-85f1-419b-abf9-2750e2cb3103`. Đã kiểm tra thực tế file candidate `0600`, thư mục `0700`, SHA-256 trùng bằng chứng bàn giao và hợp đồng Swagger local PASS. Webhook path/ID khớp export, reference runtime có mặt, các HTTP node tới được chỉ truy cập Backend cho GET nội dung hoặc log. Export LIVE-capable có checksum không đổi.
+
+Helper guarded update đã qua 14/14 test mock API. Jest 19/19 PASS dùng candidate thực tế với Backend, MongoDB và provider stub cô lập. Chưa gửi PUT runtime, chưa publish hoặc activate WF03. Các bước tiếp theo chỉ áp dụng sau phê duyệt riêng. [Discrepancy, lệnh guarded update và bằng chứng](docs/PHASE_03_1_WORKFLOW_SYNC.md)
+
+## PHASE 03.1 — DRAFT UPDATE RECONCILIATION READY
+
+Người vận hành đã xác nhận thử PUT một lần cho WF03 và nhận thông báo hậu kiểm không xác nhận candidate. Đã kiểm tra SHA-256 và quyền của candidate/rollback, cả hai không đổi. Swagger local xác nhận candidate gốc có `description: null` sai kiểu chuỗi tùy chọn. Đã sửa validator và comparator cục bộ, gồm đối chiếu folder thực tế và phân biệt lỗi PUT với lỗi hậu kiểm. Không tạo payload gửi lại hoặc sửa hai file gốc.
+
+Runtime WF03 là `UNKNOWN` vì GET không xác thực trả HTTP 401. Chưa xác minh độc lập trạng thái hiện tại của WF01/WF02. Helper chẩn đoán mới chỉ dùng GET và báo độ lệch đã lọc. Dừng trước mọi PUT, rollback, publish và lần chạy workflow. [Runbook đối soát](docs/PHASE_03_1_WORKFLOW_SYNC.md)
+
+Kiểm thử cục bộ PASS với 16 test guarded update, 11 test chẩn đoán và self-test graph. Chạy không có terminal vẫn xác minh được hai artefact, dừng trước bước nhập key và trả đúng một dòng `RESULT=UNKNOWN`.
+
+## PHASE 03.1 — CORRECTED CANDIDATE READY FOR UPDATE
+
+Người vận hành xác nhận đối soát có xác thực trả `RESULT=NOT_APPLIED`. WF03 `sb3fWNQ16evIvHbv` vẫn ở revision `3e5fab6f-85f1-419b-abf9-2750e2cb3103`, `active=false`, `activeVersionId=null`, `archived=false`, cấu hình khớp rollback snapshot. WF01 và WF02 vẫn active, revision và chỉ số đối chiếu khớp bằng chứng trước. Graph WF03 runtime cũ vẫn có đường LIVE. **Đã đóng lần cập nhật trước, không rollback.**
+
+Candidate mới `/tmp/sma-wf03-preflight-xz08kjn0/wf03.draft.put.json` có SHA-256 `377d61b8a875b0f09ba85c5ec882121c6b730880274b3b84fc53e2ffdd721d79`, file `0600`, thư mục `0700`. Diff dữ liệu duy nhất là bỏ `description: null`. Full request schema Swagger 1.1.1 và graph SIMULATION-only PASS. Một trigger tới được 16 node, ba thao tác HTTP đều là GET content hoặc POST simulation log.
+
+PASS 30/30 mock/fixture, gồm 27 ca cũ và 3 ca mới về schema lồng nhau và lỗi PUT đã lọc. Candidate mới PASS 19/19 Jest trên MongoDB/provider stub cô lập. Hai artefact sự cố và export LIVE-capable giữ nguyên checksum. Chưa PUT, publish, activate hoặc chạy workflow runtime. [Lệnh cập nhật có kiểm soát](docs/PHASE_03_1_WORKFLOW_SYNC.md#cổng-hiện-tại--candidate-đã-sửa)
+
+## Sprint MVP tự chủ — checkpoint nền Phase 03
+
+Nhánh `codex/mvp-development` tạo từ `50761d3`, trùng ref `origin/main` khi kiểm tra GitHub. Đã chạy lại 30/30 mock Python, 22/22 Jest với MongoDB/stub cô lập, 1/1 test render, build NestJS và build Next.js tạm. Candidate WF03 vẫn đúng SHA-256. Bước ghi draft chờ người vận hành nhập credential qua terminal và xác nhận. Các phase độc lập tiếp tục trong nhánh development.

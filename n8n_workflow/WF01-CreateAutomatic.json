@@ -180,7 +180,7 @@
     },
     {
       "parameters": {
-        "jsCode": "\nconst article = $json;\n\nreturn {\n  json: {\n    ...article,\n    status: \"PENDING_REVIEW\",\n    reviewStatus: \"WAITING_FOR_HUMAN\",\n    requiresHumanReview: true,\n    reviewMessage:\n      \"Bài viết có vấn đề y tế cần được con người kiểm tra trước khi phê duyệt.\"\n  }\n};\n"
+        "jsCode": "\nconst article = $json;\n\nreturn {\n  json: {\n    ...article,\n    status: \"PENDING_REVIEW\",\n    reviewStatus: \"WAITING_FOR_HUMAN\",\n    requiresHumanReview: true,\n    reviewMessage:\n      \"AI đánh dấu vấn đề y khoa. Bài viết vẫn cần duyệt biên tập và xác minh y khoa trước khi xuất bản.\"\n  }\n};\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -194,7 +194,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "http://host.docker.internal:3000/api/contents",
+        "url": "http://backend:3000/api/contents",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
@@ -219,7 +219,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const article = $json;\n\nreturn {\n  json: {\n    ...article,\n    status: \"PENDING_REVIEW\",\n    reviewStatus: \"AI_REVIEW_PASSED_WAITING_FOR_HUMAN\",\n    requiresHumanReview: true,\n    reviewMessage:\n      \"AI chưa phát hiện vấn đề đáng chú ý. Bài viết vẫn cần con người kiểm tra trước khi xuất bản.\"\n  }\n};"
+        "jsCode": "const article = $json;\n\nreturn {\n  json: {\n    ...article,\n    status: \"PENDING_REVIEW\",\n    reviewStatus: \"AI_REVIEW_PASSED_WAITING_FOR_HUMAN\",\n    requiresHumanReview: true,\n    reviewMessage:\n      \"AI chưa phát hiện vấn đề đáng chú ý. Bài viết vẫn cần duyệt biên tập và xác minh y khoa trước khi xuất bản.\"\n  }\n};"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,

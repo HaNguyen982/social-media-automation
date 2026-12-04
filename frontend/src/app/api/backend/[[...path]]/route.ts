@@ -160,12 +160,17 @@ async function handleMutatingRequest(
 
   const search = request.nextUrl.search;
   const targetPath = subpath ? `${subpath}${search}` : search;
+  const isReviewerRequest =
+    (method === "POST" && subpath === "contents/medical-reviewer/session") ||
+    (method === "PATCH" && /^contents\/[a-f\d]{24}\/medical-verification$/i.test(subpath));
+  const reviewerKey = isReviewerRequest ? request.headers.get("x-medical-reviewer-key") : null;
 
   try {
     const data = await serverRequest(targetPath, {
       method,
       body,
       requiresApiKey: true,
+      headers: reviewerKey ? { "x-medical-reviewer-key": reviewerKey } : undefined,
     });
     return NextResponse.json(data);
   } catch (error: unknown) {

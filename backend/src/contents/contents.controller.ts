@@ -7,6 +7,7 @@ import {
   Param,
   Body,
   Query,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 
@@ -19,9 +20,13 @@ import {
   ReviewContentDto,
   PublishContentDto,
   MarkReconciliationDto,
+  ContentRevisionDto,
+  VerifyMedicalContentDto,
 } from './dto/create-content.dto';
 
 import { InternalApiKeyGuard } from '../auth/internal-api-key.guard';
+import { MedicalReviewerGuard } from '../auth/medical-reviewer.guard';
+import type { MedicalReviewerRequest } from '../auth/medical-reviewer.guard';
 
 @Controller('api/contents')
 export class ContentsController {
@@ -65,8 +70,24 @@ export class ContentsController {
 
   @UseGuards(InternalApiKeyGuard)
   @Patch(':id/claim-publishing')
-  claimForPublishing(@Param('id') id: string) {
-    return this.contentsService.claimForPublishing(id);
+  claimForPublishing(@Param('id') id: string, @Body() dto: ContentRevisionDto) {
+    return this.contentsService.claimForPublishing(id, dto.contentRevision);
+  }
+
+  @UseGuards(InternalApiKeyGuard, MedicalReviewerGuard)
+  @Post('medical-reviewer/session')
+  medicalReviewerSession(@Req() request: MedicalReviewerRequest) {
+    return { reviewerId: request.medicalReviewerId };
+  }
+
+  @UseGuards(InternalApiKeyGuard, MedicalReviewerGuard)
+  @Patch(':id/medical-verification')
+  verifyMedicalContent(
+    @Param('id') id: string,
+    @Body() dto: VerifyMedicalContentDto,
+    @Req() request: MedicalReviewerRequest,
+  ) {
+    return this.contentsService.verifyMedicalContent(id, dto, request.medicalReviewerId);
   }
 
   @UseGuards(InternalApiKeyGuard)

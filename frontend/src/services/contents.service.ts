@@ -2,16 +2,26 @@ import { apiClient, ApiError } from "@/lib/api-client";
 import {
   ContentItem,
   ContentStatus,
-  ReconciliationStatus,
   CreateContentInput,
   ReviewContentInput,
   PublishContentInput,
+  MedicalVerificationInput,
   TriggerWF03PublishResponse,
 } from "@/types/content";
 import { MOCK_CONTENTS } from "@/data/mock/mock-contents";
 
 // In-memory cache for mock state mutations only used when NEXT_PUBLIC_USE_MOCK is explicitly true
 let memoryMockContents: ContentItem[] = [...MOCK_CONTENTS];
+
+async function submitContentAction<T>(url: string, options: RequestInit): Promise<T> {
+  const response = await fetch(url, options);
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data || data.success === false) {
+    const message = Array.isArray(data?.message) ? data.message.join(" · ") : data?.message;
+    throw new Error(message || `Yêu cầu thất bại (HTTP ${response.status}).`);
+  }
+  return data;
+}
 
 export function isMockMode(): boolean {
   return process.env.NEXT_PUBLIC_USE_MOCK === "true";
@@ -60,7 +70,7 @@ export const contentsService = {
           ? err.statusText || err.message
           : err instanceof Error
           ? err.message
-          : "Không thể kết nối đến máy chủ NestJS tại http://localhost:3000";
+          : "Không thể tải nội dung từ Backend.";
       return { data: [], error: message, isMock: false };
     }
   },
@@ -115,8 +125,8 @@ export const contentsService = {
         memoryMockContents[index] = {
           ...memoryMockContents[index],
           status: ContentStatus.APPROVED,
-          reviewer: input.reviewer || "Bác sĩ Phụ trách",
-          reviewMessage: input.reviewMessage || "Đã phê duyệt đạt chuẩn",
+          reviewer: input.reviewer || "Người duyệt mẫu",
+          reviewMessage: input.reviewMessage || "Đã duyệt biên tập (dữ liệu mẫu)",
           reviewedAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         };
@@ -141,7 +151,7 @@ export const contentsService = {
         memoryMockContents[index] = {
           ...memoryMockContents[index],
           status: ContentStatus.REJECTED,
-          reviewer: input.reviewer || "Bác sĩ Phụ trách",
+          reviewer: input.reviewer || "Người duyệt mẫu",
           reviewMessage: input.reviewMessage || "Từ chối: Chưa đạt yêu cầu",
           reviewedAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
@@ -179,59 +189,34 @@ export const contentsService = {
     return await apiClient.contents.publish(id, input);
   },
 
-  /**
-   * Triggers the n8n WF03 Facebook publishing workflow for an approved content item.
-   * Calls the secure internal Next.js Route Handler /api/workflows/wf03/publish.
-   */
-  async triggerPublishFacebook(
-    contentId: string
-  ): Promise<TriggerWF03PublishResponse> {
-    if (isMockMode()) {
-      const index = memoryMockContents.findIndex((c) => c._id === contentId);
-      if (index !== -1) {
-        memoryMockContents[index] = {
-          ...memoryMockContents[index],
-          status: ContentStatus.PUBLISHING,
-          reconciliationStatus: ReconciliationStatus.PENDING,
-          reconciliationNote:
-            "Đang chờ xác minh kết quả đăng bài từ Buffer (Dữ liệu mô phỏng).",
-          updatedAt: new Date().toISOString(),
-        };
-        return {
-          success: true,
-          message: "Đã tiếp nhận yêu cầu xuất bản (Dữ liệu mô phỏng)",
-          details:
-            "Chế độ mô phỏng: Thao tác này chỉ cập nhật bộ nhớ tạm Mock data, tuyệt đối không gửi bài viết thật đến n8n hoặc Buffer.",
-          contentId,
-        };
-      }
-      throw new Error(`Không tìm thấy bài viết mô phỏng với ID: ${contentId}`);
-    }
+  async authenticateMedicalReviewer(key: string): Promise<{ reviewerId: string }> {
+    if (isMockMode()) throw new Error("Xác minh y khoa cần kết nối Backend thật.");
+    return submitContentAction("/api/backend/contents/medical-reviewer/session", {
+      method: "POST",
+      headers: { "x-medical-reviewer-key": key },
+    });
+  },
 
-    const response = await fetch("/api/workflows/wf03/publish", {
+  async verifyMedicalContent(id: string, key: string, input: MedicalVerificationInput): Promise<ContentItem> {
+    if (isMockMode()) throw new Error("Xác minh y khoa cần kết nối Backend thật.");
+    return submitContentAction(`/api/backend/contents/${encodeURIComponent(id)}/medical-verification`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", "x-medical-reviewer-key": key },
+      body: JSON.stringify(input),
+    });
+  },
+
+  async triggerPublishFacebook(
+    contentId: string,
+    contentRevision: string
+  ): Promise<TriggerWF03PublishResponse> {
+    if (isMockMode()) throw new Error("Xuất bản cần kết nối Backend thật.");
+    return submitContentAction("/api/workflows/wf03/publish", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ contentId }),
+      body: JSON.stringify({ contentId, contentRevision }),
     });
-
-    let data: TriggerWF03PublishResponse;
-    try {
-      data = await response.json();
-    } catch {
-      throw new Error(
-        `Không thể phân tích phản hồi từ máy chủ (HTTP ${response.status})`
-      );
-    }
-
-    if (!response.ok || !data.success) {
-      throw new Error(
-        data.message ||
-          `Kích hoạt xuất bản WF03 thất bại (HTTP ${response.status})`
-      );
-    }
-
-    return data;
   },
 };

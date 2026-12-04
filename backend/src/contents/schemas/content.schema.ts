@@ -37,6 +37,35 @@ export class MedicalReview {
 export const MedicalReviewSchema =
   SchemaFactory.createForClass(MedicalReview);
 
+export enum MedicalVerificationDecision {
+  APPROVED = 'APPROVED',
+  REJECTED = 'REJECTED',
+}
+
+@Schema({ _id: false })
+export class MedicalVerification {
+  @Prop({ type: String, enum: MedicalVerificationDecision, required: true })
+  decision!: MedicalVerificationDecision;
+
+  @Prop({ required: true })
+  reviewerId!: string;
+
+  @Prop({ required: true })
+  verifiedAt!: Date;
+
+  @Prop({ required: true })
+  notes!: string;
+
+  @Prop({ type: [String], required: true })
+  references!: string[];
+
+  @Prop({ required: true })
+  revision!: string;
+}
+
+const MedicalVerificationSchema =
+  SchemaFactory.createForClass(MedicalVerification);
+
 export enum ReconciliationStatus {
   NOT_REQUIRED = 'NOT_REQUIRED',
   PENDING = 'PENDING',
@@ -71,6 +100,9 @@ export class Content {
   })
   medicalReview?: MedicalReview;
 
+  @Prop({ type: [MedicalVerificationSchema], default: undefined })
+  medicalVerifications?: MedicalVerification[];
+
   @Prop({ type: String, default: 'NOT_REVIEWED' })
   reviewStatus!: string;
 
@@ -89,6 +121,9 @@ export class Content {
   // ID bài đăng do Buffer trả về
   @Prop({ type: String, default: '' })
   bufferPostId!: string;
+
+  @Prop({ type: String, default: undefined })
+  publishingAttemptId?: string;
 
   @Prop({
     type: String,

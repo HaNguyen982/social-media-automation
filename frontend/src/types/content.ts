@@ -30,6 +30,19 @@ export interface MedicalReview {
   explanation: string;
 }
 
+export interface PublishingEligibility {
+  eligible: boolean;
+  code: string;
+  message: string;
+}
+
+export interface MedicalVerificationInput {
+  contentRevision: string;
+  decision: "APPROVED" | "REJECTED";
+  notes: string;
+  references: string[];
+}
+
 export interface ContentItem {
   _id: string;
   title: string;
@@ -38,6 +51,13 @@ export interface ContentItem {
   sourceUrls: string[];
   status: ContentStatus;
   medicalReview?: MedicalReview;
+  contentRevision?: string;
+  medicalVerification?: {
+    decision: MedicalVerificationInput["decision"];
+    verifiedAt: string;
+    revision: string;
+  };
+  publishingEligibility?: PublishingEligibility;
   reviewStatus: string;
   requiresHumanReview: boolean;
   reviewMessage?: string;
