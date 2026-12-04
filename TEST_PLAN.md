@@ -139,11 +139,11 @@ Suite Backend dùng `PHASE06_TEST_TTS` và `PHASE06_TEST_FFMPEG` trỏ binary tu
 
 | ID | Kết quả | Bằng chứng |
 |---|---|---|
-| W01 | PASS trong fixture tích hợp | WF01 đi qua n8n, Ollama stub, API Backend và MongoDB tạm. Lưu trạng thái chờ duyệt, AI `NEEDS_REVIEW`, provenance từ knowledge đã đối chiếu. |
+| W01 | PASS trong fixture tích hợp | `scripts/test_wf01_knowledge_n8n.py` chạy riêng WF01 Phase 05 qua n8n, Ollama stub, API Backend và MongoDB tạm. Provenance URL + knowledge revision từ mục fixture đã đối chiếu được lưu; AI `NEEDS_REVIEW`; topic lấy từ yêu cầu, không nhận topic do model trả. Không load WF02. |
 | W02 | BLOCKED | `scripts/test_mvp_n8n.py:249`: `request(opener, waiting, headers={'Authorization': basic}, expected=200)` GET `formWaitingUrl` không nhận response trong timeout HTTP 15 giây của helper. Không chạy lại hoặc điều tra internals tại checkpoint này. Chưa chứng minh trang, resume token, submit, approve hoặc reject. Giữ nguyên gate con người. |
 | W03 | PASS riêng trên n8n fixture Phase 03.1 | Yêu cầu LIVE chỉ ghi log SIMULATED; 0 claim/publish/provider request. |
-| W04 | NOT RUN trong chuỗi end-to-end mới | Chờ ca WF03 fixture sau WF02 hoặc chạy trực tiếp với nội dung fixture đủ điều kiện. |
-| W05 | NOT RUN trong chuỗi end-to-end mới | Tick WF04 theo phút chưa hoàn tất xác minh sinh bài và lịch SIMULATION trong script. |
+| W04 | PASS phần schedule trigger | `scripts/test_wf04_n8n_engine.py` chạy n8n cô lập, SQLite tạm và credential giả; nhận ít nhất 2 POST đã xác thực tới HTTP loopback stub. Không gọi Backend thật; chưa chứng minh vòng đời job end-to-end. |
+| W05 | PARTIAL | Jest/MongoDB stub xác minh due-job idempotency, schedule publishing chỉ SIMULATION và WF01 webhook dispatch. WF04 trigger gọi job service đã PASS riêng; chưa ghép một lịch fixture qua trigger → Backend → MongoDB. |
 | W06 | PASS source graph check | Đã có graph/revision/runtime checks trong helper WF03. Đối chiếu WF01/02 runtime sau cập nhật còn chờ. |
 
 Không chạy lại toàn bộ suite WF02 để điều tra tại checkpoint này. Tiếp tục ở final integration với đoạn riêng có HTTP trace đã lọc và state execution SQLite fixture read-only.

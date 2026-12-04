@@ -23,7 +23,7 @@
     },
     {
       "parameters": {
-        "jsCode": "\nconst topics = [\n  { title: 'Thói quen uống nước hợp lý', topic: 'Sức khỏe hằng ngày' },\n  { title: 'Tầm quan trọng của giấc ngủ', topic: 'Giấc ngủ' },\n  { title: 'Lợi ích của vận động thường xuyên', topic: 'Vận động' },\n  { title: 'Cách xây dựng bữa ăn cân bằng', topic: 'Dinh dưỡng' },\n  { title: 'Thói quen vệ sinh giúp bảo vệ sức khỏe', topic: 'Phòng ngừa bệnh' }\n];\n\n// Dữ liệu đầu vào từ Schedule Trigger hoặc Webhook Trigger\nconst input = $input.first().json;\n\n// Webhook n8n thường đặt dữ liệu POST trong input.body\nconst body = input.body && typeof input.body === 'object'\n  ? input.body\n  : {};\n\n// Chỉ nhận các chuỗi hợp lệ\nfunction cleanText(value, maxLength) {\n  return typeof value === 'string'\n    ? value.trim().slice(0, maxLength)\n    : '';\n}\n\nconst customTopic = cleanText(body.topic, 100);\nconst knowledgeContext = Array.isArray(body.knowledgeContext) ? body.knowledgeContext.slice(0, 3) : []; \nconst customTitle = cleanText(body.suggestedTitle, 200);\n\n// Nếu không có chủ đề từ Webhook, tự chọn theo ngày\nconst dayIndex = Math.floor(Date.now() / 86400000);\nconst selected = topics[dayIndex % topics.length];\n\nconst isManual = customTopic.length > 0;\n\nreturn [{\n  json: {\n    topic: isManual ? customTopic : selected.topic,\n    suggestedTitle: isManual\n      ? (customTitle || customTopic)\n      : selected.title,\n    knowledgeContext,\n    language: 'Vietnamese',\n    audience: 'Độc giả ở nhiều độ tuổi',\n    triggerMode: isManual ? 'MANUAL' : 'SCHEDULE'\n  }\n}];\n"
+        "jsCode": "\nconst topics = [\n  { title: 'Thói quen uống nước hợp lý', topic: 'Sức khỏe hằng ngày' },\n  { title: 'Tầm quan trọng của giấc ngủ', topic: 'Giấc ngủ' },\n  { title: 'Lợi ích của vận động thường xuyên', topic: 'Vận động' },\n  { title: 'Cách xây dựng bữa ăn cân bằng', topic: 'Dinh dưỡng' },\n  { title: 'Thói quen vệ sinh giúp bảo vệ sức khỏe', topic: 'Phòng ngừa bệnh' }\n];\n\n// Dữ liệu đầu vào từ Schedule Trigger hoặc Webhook Trigger\nconst input = $input.first().json;\n\n// Webhook n8n thường đặt dữ liệu POST trong input.body\nconst body = input.body && typeof input.body === 'object'\n  ? input.body\n  : {};\n\n// Chỉ nhận các chuỗi hợp lệ\nfunction cleanText(value, maxLength) {\n  return typeof value === 'string'\n    ? value.trim().slice(0, maxLength)\n    : '';\n}\n\nconst customTopic = cleanText(body.topic, 100);\nconst knowledgeContext = Array.isArray(body.knowledgeContext) ? body.knowledgeContext.slice(0, 3) : [];\nconst customTitle = cleanText(body.suggestedTitle, 200);\n\n// Nếu không có chủ đề từ Webhook, tự chọn theo ngày\nconst dayIndex = Math.floor(Date.now() / 86400000);\nconst selected = topics[dayIndex % topics.length];\n\nconst isManual = customTopic.length > 0;\n\nreturn [{\n  json: {\n    topic: isManual ? customTopic : selected.topic,\n    suggestedTitle: isManual\n      ? (customTitle || customTopic)\n      : selected.title,\n    knowledgeContext,\n    language: 'Vietnamese',\n    audience: 'Độc giả ở nhiều độ tuổi',\n    triggerMode: isManual ? 'MANUAL' : 'SCHEDULE'\n  }\n}];\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -54,7 +54,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const response = $json.message?.content;\n\nif (!response) {\n  throw new Error(\"Ollama không trả về nội dung bài viết\");\n}\n\nlet article;\n\ntry {\n  article = typeof response === \"string\"\n    ? JSON.parse(response)\n    : response;\n} catch (error) {\n  throw new Error(\"Không thể phân tích JSON từ Ollama: \" + error.message);\n}\n\nconst title = article.title?.trim();\nconst topic = article.topic?.trim();\nconst body = (article.body || article.content)?.trim();\n\nif (!title || !topic || !body) {\n  throw new Error(\"Bài viết thiếu title, topic hoặc body\");\n}\n\nreturn {\n  json: {\n    title,\n    topic,\n    body,\n    sourceUrls: Array.isArray(article.sourceUrls)\n      ? article.sourceUrls\n      : [],\n    status: \"PENDING_REVIEW\"\n  }\n};"
+        "jsCode": "const response = $json.message?.content;\n\nif (!response) {\n  throw new Error(\"Ollama không trả về nội dung bài viết\");\n}\n\nlet article;\n\ntry {\n  article = typeof response === \"string\"\n    ? JSON.parse(response)\n    : response;\n} catch (error) {\n  throw new Error(\"Không thể phân tích JSON từ Ollama: \" + error.message);\n}\n\nconst title = article.title?.trim();\nconst topic = $('Prepare Topic').first().json.topic;\nconst body = (article.body || article.content)?.trim();\n\nif (!title || !topic || !body) {\n  throw new Error(\"Bài viết thiếu title, topic hoặc body\");\n}\n\nreturn {\n  json: {\n    title,\n    topic,\n    body,\n    sourceUrls: [],\n    status: \"PENDING_REVIEW\"\n  }\n};"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -67,7 +67,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const article = $json;\n\nconst errors = [];\n\nif (\n  typeof article.title !== \"string\" ||\n  article.title.trim().length < 10\n) {\n  errors.push(\"Tiêu đề không hợp lệ hoặc quá ngắn\");\n}\n\nif (\n  typeof article.topic !== \"string\" ||\n  article.topic.trim().length === 0\n) {\n  errors.push(\"Thiếu chủ đề bài viết\");\n}\n\nif (\n  typeof article.body !== \"string\" ||\n  article.body.trim().length < 100\n) {\n  errors.push(\"Nội dung bài viết không hợp lệ hoặc quá ngắn\");\n}\n\nif (!Array.isArray(article.sourceUrls)) {\n  errors.push(\"sourceUrls phải là một mảng\");\n} else {\n  for (const url of article.sourceUrls) {\n    try {\n      const parsedUrl = new URL(url);\n\n      if (![\"http:\", \"https:\"].includes(parsedUrl.protocol)) {\n        errors.push(\"URL nguồn không hợp lệ\");\n        break;\n      }\n    } catch {\n      errors.push(\"URL nguồn không đúng định dạng\");\n      break;\n    }\n  }\n}\n\nreturn {\n  json: {\n    ...article,\n    isValid: errors.length === 0,\n    validationErrors: errors\n  }\n};"
+        "jsCode": "const article = $json;\n\nconst errors = [];\n\nif (\n  typeof article.title !== \"string\" ||\n  article.title.trim().length < 10 ||\n  article.title.length > 200\n) {\n  errors.push(\"Tiêu đề không hợp lệ hoặc quá ngắn\");\n}\n\nif (\n  typeof article.topic !== \"string\" ||\n  article.topic.trim().length === 0 || article.topic.length > 100\n) {\n  errors.push(\"Thiếu chủ đề bài viết\");\n}\n\nif (\n  typeof article.body !== \"string\" ||\n  article.body.trim().length < 100\n) {\n  errors.push(\"Nội dung bài viết không hợp lệ hoặc quá ngắn\");\n}\n\nreturn {\n  json: {\n    ...article,\n    isValid: errors.length === 0,\n    validationErrors: errors\n  }\n};"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -155,7 +155,7 @@
           "conditions": [
             {
               "id": "44f0d45d-9129-4850-9683-46af8d580ad5",
-              "leftValue": "{{ $json.medicalReview.decision }}",
+              "leftValue": "={{ $json.medicalReview.decision }}",
               "rightValue": "APPROVED",
               "operator": {
                 "type": "string",

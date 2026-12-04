@@ -8,10 +8,10 @@ Tài liệu này phân biệt bằng chứng fixture, runtime được người 
 |---|---|---|
 | Backend API, eligibility, claim, lịch, knowledge, media | PASS trong fixture | Jest với MongoDB tạm và provider stub; phiên gần nhất 29 PASS, 1 SKIP. Nest build PASS; oxlint exit 0, có 3 warning fixture/comparator. |
 | Frontend build và giao diện nghiệp vụ | PASS trong fixture | Next production build tạm; ESLint và TypeScript PASS; HTTP proxy smoke và Chrome kiểm tra Calendar lưu/reload cùng lọc Knowledge PASS. |
-| WF01 tạo nội dung | PASS trong fixture cơ bản | n8n cô lập, Ollama HTTP stub, Backend/MongoDB tạm; nội dung vào hàng chờ và AI `NEEDS_REVIEW`. Delta Knowledge Phase 05 trên engine chưa được xác minh lại. |
+| WF01 tạo nội dung và provenance | PASS trong fixture tích hợp | `scripts/test_wf01_knowledge_n8n.py` chỉ load WF01 Phase 05; Ollama HTTP stub, Backend/MongoDB tạm. Bài giữ knowledge URL + revision, topic từ request, AI `NEEDS_REVIEW`; topic/source do model tạo bị bỏ. Không load WF02. |
 | WF02 form review | BLOCKED | GET `formWaitingUrl` tại `scripts/test_mvp_n8n.py:249` không trả response trước timeout HTTP 15 giây của helper. Approval/rejection E2E chưa xác minh. Đã tạm dừng điều tra theo chỉ thị. |
 | WF03 SIMULATION | PASS trong engine cô lập | Request yêu cầu LIVE vẫn tạo một log SIMULATED; không có claim/provider/published callback; content fixture không chuyển published. Runtime draft đã xác nhận trước đây NOT_APPLIED, candidate sửa chưa được PUT. |
-| WF04 scheduled tick | NOT VERIFIED | Jest xác minh API tick, idempotency và webhook stub; chưa xác minh n8n tick trong engine/runtime. |
+| WF04 scheduled trigger | PASS một phần | n8n fixture phát ít nhất hai POST với header credential fixture tới HTTP loopback stub. Jest/Mongo fixture kiểm tra due job, idempotency và SIMULATION. Chưa chạy một job đã lưu xuyên suốt schedule trigger → Backend → MongoDB. |
 | Video | PASS trong fixture | FFmpeg/eSpeak tạo MP4 và SRT; lưu metadata, review revision và simulation log. Chưa xác minh deploy volume, asset hosting hay publish video qua provider. |
 | Reviewer y khoa production | BLOCKED | Chưa có định danh và quyền đủ chuyên môn được provision. Không tạo xác minh giả. |
 | Docker deployment | NOT RUN | Không build image hoặc recreate container trong checkpoint này. |
@@ -27,6 +27,8 @@ Tài liệu này phân biệt bằng chứng fixture, runtime được người 
 - Chrome browser fixture — PASS Calendar create/reload và Knowledge filters.
 - WF02 E2E — BLOCKED ở dòng 249; không lặp lại trong checkpoint này.
 - WF03 engine fixture — PASS: một log SIMULATED, không có claim/publish/provider; bản SQLite restore có encrypted fixture credential kiểm tra integrity và chạy mô phỏng.
+- WF04 engine fixture — PASS trigger-only: `python3 -B scripts/test_wf04_n8n_engine.py /tmp/sma-n8n-engine.Xy1QMu/node_modules/.bin/n8n`; ít nhất hai POST đã xác thực đến loopback stub, không có Backend/provider thật.
+- WF01 knowledge engine fixture — PASS: `python3 -B scripts/test_wf01_knowledge_n8n.py /tmp/sma-n8n-engine.Xy1QMu/node_modules/.bin/n8n /tmp/social-media-phase03-mongo.Bp50M4/mongod`; workflow Phase 05 chạy với Ollama/Backend/MongoDB fixture, xác nhận source provenance, topic và AI review. WF02 không được load.
 
 ## Demo an toàn
 
@@ -41,8 +43,8 @@ Tài liệu này phân biệt bằng chứng fixture, runtime được người 
 ## Cổng còn mở trước nghiệm thu cuối
 
 - Điều tra WF02 form timeout với trace HTTP đã lọc; xác minh approve và reject mà không bỏ auth hoặc gate người duyệt.
-- Chạy WF04 tick end-to-end trên n8n cô lập với stub và fixture lịch; kiểm tra tick trùng và kết quả không rõ.
-- Xác minh WF01 Phase 05 knowledge delta trên engine cô lập.
+- Ghép một lịch fixture đã lưu xuyên WF04 schedule trigger → Backend/MongoDB; kiểm tra tick trùng và kết quả không rõ. Trigger node và service Jest đã kiểm tra riêng.
+- WF01 Phase 05 fixture đã PASS; cần đối chiếu runtime export/draft khi tới maintenance window được phê duyệt.
 - Nếu được phê duyệt riêng, cập nhật WF03 draft SIMULATION-only qua helper guarded; giữ unpublished và hậu kiểm revision/graph.
 - Runtime Docker acceptance cần cửa sổ triển khai được phê duyệt; không xóa/recreate MongoDB hoặc n8n.
 - Live publish và VPS tiếp tục NOT RUN/BLOCKED nếu thiếu quyền và cấu hình đích phù hợp.
