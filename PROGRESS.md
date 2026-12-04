@@ -212,7 +212,7 @@ Backend bind-host diff sau đó đã được kiểm chứng qua WF01/WF04 n8n f
 
 # Muse Integration — Phase B preparation (2026-12-04)
 
-- **Git/source:** Phase A commit hiện hành `0c068a3f4cbe1eab9912c119d2de5f28d740fc2a`; worktree Phase B có thay đổi chuẩn bị chưa checkpoint. Không thay đổi WF01–WF04 runtime.
+- **Git/source:** Phase B preparation commit `def40e5e4ff8a315e427106f022e68cb9aef742c` đã push lên `origin/codex/mvp-development`; local/remote SHA khớp. Không thay đổi WF01–WF04 runtime.
 - **Isolated runtime:** thêm `infrastructure/compose.muse-poc-test.yaml` với MongoDB/media/n8n volumes và internal network riêng. Backend/Mongo không publish host ports; n8n/gateway loopback only. Compose config kiểm tra trong bộ nhớ PASS; chưa tạo/recreate container.
 - **Secrets:** chạy `scripts/prepare_muse_poc_test_env.sh`; token 256-bit, raw token file riêng 0600, Backend chỉ nhận SHA-256; `.env` và token hash-match/mode checks PASS. Secret files bị gitignore và không được commit/in ra output.
 - **Tunnel:** `cloudflared` không cài. Quick Tunnel có thể dùng miễn phí cho test nếu operator phê duyệt; gateway test duy nhất là đích `127.0.0.1:13002`. Chưa cài/bật tunnel.
