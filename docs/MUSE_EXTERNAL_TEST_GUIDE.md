@@ -2,13 +2,13 @@
 
 ## Điều kiện tiên quyết
 
-Chỉ tiến hành sau khi operator phê duyệt: Muse account có agent scheduling + outbound HTTP + file upload; máy chủ chạy bản Backend mới với `MUSE_POC_ENABLED=true`; token Muse riêng được đặt an toàn; WF05 import ở inactive và dùng mapping internal credential đúng. Không dùng dữ liệu sức khỏe thật. Không bật publishing.
+Operator báo cáo personal custom HTTP connector, secure Bearer storage và authenticated POST JSON. Đây là Muse-reported, chưa verify bằng request thật. Multipart và unattended cron credential reuse vẫn unverified. Chỉ tiến hành khi có approval, gateway runtime khỏe, hostname được Muse đăng ký, và cơ chế auth/upload đã được kiểm chứng. Không dùng dữ liệu sức khỏe thật. Không bật publishing.
 
 ### HTTPS tunnel miễn phí, tạm thời
 
 Cloudflare Quick Tunnels tạo hostname `trycloudflare.com` tạm mà không cần account/domain theo hướng dẫn chính thức; hostname đổi khi chạy lại và không có uptime/SLA. Quick Tunnel URL có thể truy cập bởi người biết URL nên token Bearer bắt buộc. Chỉ forward tới gateway allowlist PoC, tuyệt đối không forward trực tiếp Backend, Frontend, n8n, MongoDB hay Docker socket.
 
-Sau khi isolated Compose project `sma-muse-poc-test` đã được operator khởi chạy và gateway profile kiểm tra bind `127.0.0.1:13002`, chạy trên host:
+Sau khi isolated Compose project `sma-muse-poc-test` đã được operator khởi chạy và gateway profile kiểm tra bind `127.0.0.1:13002`, đăng ký hostname hiện hành trong Muse nếu bị giới hạn theo registered hostname. Quick Tunnel hostname thay đổi sau mỗi lần khởi chạy, nên có thể cần cập nhật connector hostname. Chỉ sau đó mới chạy trên host:
 
 ```bash
 cloudflared tunnel --url http://127.0.0.1:13002

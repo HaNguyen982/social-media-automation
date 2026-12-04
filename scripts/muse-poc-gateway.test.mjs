@@ -60,6 +60,10 @@ test('gateway forwards only allowlisted Muse POST routes and preserves scoped be
 
     const wrongMethod = await fetch(`http://127.0.0.1:${gatewayPort}/api/muse/jobs/claim`, { method: 'GET' });
     assert.equal(wrongMethod.status, 404);
+    const publishRoute = await fetch(`http://127.0.0.1:${gatewayPort}/api/muse/jobs/${uuid}/publish`, { method: 'POST', body: '{}' });
+    assert.equal(publishRoute.status, 404);
+    const facebookRoute = await fetch(`http://127.0.0.1:${gatewayPort}/api/facebook/publish`, { method: 'POST', body: '{}' });
+    assert.equal(facebookRoute.status, 404);
     assert.equal(hits.length, 2);
   } finally {
     child.kill('SIGTERM');

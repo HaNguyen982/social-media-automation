@@ -68,7 +68,7 @@ services:
     depends_on:
       backend:
         condition: service_healthy
-    networks: [muse_poc_test]
+    networks: [muse_poc_test, muse_poc_access]
 
   muse-gateway:
     image: node:24-alpine
@@ -88,7 +88,7 @@ services:
     depends_on:
       backend:
         condition: service_healthy
-    networks: [muse_poc_test]
+    networks: [muse_poc_test, muse_poc_access]
 
 volumes:
   muse_poc_test_mongo_data:
@@ -98,3 +98,6 @@ volumes:
 networks:
   muse_poc_test:
     internal: true
+  muse_poc_access:
+    driver: bridge
+    internal: false

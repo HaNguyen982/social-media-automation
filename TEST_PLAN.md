@@ -209,3 +209,11 @@ Kết quả lần chạy Phase A: PoC E2E 7/7 PASS; toàn bộ backend 4 suites 
 | B5 | WF05 n8n test | Một workflow execution tạo 1 job, status GET lấy COMPLETED và result; n8n test credentials/SQLite riêng | NOT RUN; export chưa import |
 
 Chạy trong Compose project riêng `sma-muse-poc-test`; MongoDB và media volumes độc lập. Không dùng production `.env`, backend host port, Mongo host port, Facebook/Buffer hoặc WF01–WF04. Quick Tunnel chỉ trỏ `127.0.0.1:13002` (gateway route allowlist). Operator approval và Docker inventory là cổng trước khi khởi chạy. Runbook: [MUSE_PHASE_B_PREPARATION.md](docs/MUSE_PHASE_B_PREPARATION.md).
+
+### Network correction regression
+
+| ID | Ca | Kết quả |
+|---|---|---|
+| T-BNET-01 | Compose resolves; Mongo/Backend only on internal network; Gateway/n8n on both networks; access is bridge; no DB/Backend host ports; Gateway/n8n loopback ports configurable; volumes test-prefixed | `node --test scripts/test_muse_poc_compose.test.mjs` — PASS |
+| T-BNET-02 | Gateway rejects non-allowlisted, publish and Facebook paths while forwarding only allowed POST; Muse API rejects missing/invalid Bearer | gateway Node test PASS; Muse API isolated Mongo E2E 7/7 PASS |
+| T-BNET-03 | Runtime Gateway binding `127.0.0.1:13002`, process healthy and request response | NOT RUN after Compose fix; static tests are not runtime evidence |

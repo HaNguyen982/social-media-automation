@@ -80,6 +80,7 @@ describeWithMongo('Muse PoC HTTP integration with isolated MongoDB', () => {
 
   it('rejects unauthenticated claims and reports an empty queue', async () => {
     await api().post('/api/muse/jobs/claim').send({}).expect(401);
+    await api().post('/api/muse/jobs/claim').set('authorization', `Bearer ${'x'.repeat(64)}`).send({}).expect(401);
     await agent().post('/api/muse/jobs/claim').send({}).expect(201, { job: null });
   });
 

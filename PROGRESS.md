@@ -221,3 +221,13 @@ Backend bind-host diff sau đó đã được kiểm chứng qua WF01/WF04 n8n f
 - **Runtime:** Docker inventory bị chặn bởi quyền `/var/run/docker.sock`; container/health/image/mount hiện thời NOT VERIFIED. Operator cần chạy lệnh read-only để tiếp tục.
 - **Test status:** secret helper syntax, permissions/hash, isolated Compose config PASS; Muse B1–B5, n8n runtime, cloud tunnel và publishing NOT RUN. Workflow WF05 vẫn inactive export; đã gỡ credential IDs runtime và bổ sung result/media/error fields.
 - **Next:** nhận Docker inventory output, kiểm tra Muse UI/plan có secure custom HTTP connector + multipart không; chỉ sau operator approval mới khởi chạy isolated core services, rồi lần lượt n8n/gateway. Không tạo Muse schedule trong Phase B prep.
+
+# Muse Phase B — network fix (2026-12-04)
+
+- **Operator-confirmed incident:** isolated MongoDB lúc đầu exit 48 `Address already in use`; initialization hoàn tất, một manual restart khôi phục MongoDB và Backend Healthy. Root cause chưa xác lập.
+- **Operator-confirmed Gateway symptom:** configured loopback binding 13002→13001 nhưng runtime binding null; localhost request refused. Hypothesis: một network internal-only không hỗ trợ port publication hiệu quả; chưa khẳng định cho tới runtime recreate/verify.
+- **Source fix:** thêm bridge `muse_poc_access` không internal; MongoDB/Backend chỉ ở `muse_poc_test` internal; Gateway/n8n dual-homed. Host bindings configurable và loopback-only; Backend/MongoDB vẫn không publish. Gateway source bind `0.0.0.0` trong container.
+- **Security:** auth, feature flag, route allowlist, hardening, volumes và secret handling giữ nguyên. Không bật n8n/tunnel.
+- **Muse-reported:** personal custom HTTP connectors, secure Bearer credentials, authenticated JSON POST; multipart và cron credential reuse chưa verify; hostname đăng ký giới hạn theo operator report.
+- **Tests:** Compose two-network/ports/volumes/security static test 1/1 PASS; gateway allowlist test 1/1 PASS (bao gồm publish paths bị 404); Muse auth integration trên MongoDB fixture 7/7 PASS, thiếu/sai Bearer bị 401. Runtime PASS không suy ra từ static tests.
+- **Next:** operator chạy duy nhất lệnh recreate gateway `--no-deps --force-recreate`; cung cấp state/binding/loopback HTTP result để xác minh. Không động tới Backend/MongoDB hay production stacks.

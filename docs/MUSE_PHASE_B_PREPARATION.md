@@ -13,7 +13,7 @@ Git hiện tại: nhánh development đúng, local/remote cùng commit Phase A t
 - `cloudflared`: **NOT INSTALLED** (`command -v cloudflared` không tìm thấy binary).
 - Docker socket: **BLOCKED**. Lệnh chỉ đọc `docker ps --format ...` trả `permission denied` với `/var/run/docker.sock`; không thử sudo.
 - Do đó trạng thái container hiện tại, health, image ID, volume mapping và việc các service đang hoạt động **NOT VERIFIED trong lượt này**. Thông tin cũ về Backend Healthy, Frontend localhost và WF03 unpublished là bằng chứng operator-confirmed trước đây, không xác nhận trạng thái hiện tại.
-- Một lệnh cần operator chạy ở cổng tiếp theo nằm ở cuối câu trả lời. Đây là inventory-only, không thay đổi container.
+- Docker inventory trước đây bị chặn; operator hiện đã cung cấp evidence runtime mới ghi trong mục 2. Evidence này chưa được kiểm tra lại trực tiếp bằng Docker API trong lượt này.
 
 ## 2. Rà soát PoC source
 
@@ -33,24 +33,71 @@ Git hiện tại: nhánh development đúng, local/remote cùng commit Phase A t
 
 WF05 ghi lại `result`, `media`, `error` ở output. Nó chỉ kiểm tra trạng thái một lần sau 60 giây; nếu còn PROCESSING, không tự tạo lại job. Khi đó dùng internal GET có kiểm soát để theo dõi job cũ; không nhấn chạy workflow lần nữa như một retry.
 
-### Thay đổi để tách test khỏi production
+### Cấu hình network đã sửa
 
 `infrastructure/compose.muse-poc-test.yaml` tạo project/network/volumes riêng:
+
+Trước bản sửa này, mọi service chỉ gắn `muse_poc_test` có `internal: true`. Bản hiện tại giữ network đó cho data plane và thêm access bridge riêng cho hai service cần host loopback publication.
 
 - MongoDB test, Backend test và media volume test; không có port publish cho MongoDB hoặc Backend.
 - n8n test dùng SQLite volume riêng, UI chỉ bind loopback port 15679, profile `workflow`.
 - Gateway chỉ bind loopback port 13002, profile `external`; chỉ service này được Quick Tunnel trỏ tới.
-- Network `internal: true`; không dùng volumes production và không sửa `infrastructure/compose.yaml` production.
+- `muse_poc_test` giữ `internal: true`; chỉ MongoDB và Backend gắn network này.
+- `muse_poc_access` là bridge không internal; chỉ Gateway và n8n test gắn network này cùng với network nội bộ.
+- Gateway và n8n giữ host bindings loopback `127.0.0.1:13002:13001` và `127.0.0.1:15679:5678`; host port vẫn cấu hình được qua biến env. Backend/MongoDB không publish port.
+- Không dùng volumes production và không sửa `infrastructure/compose.yaml` production.
+
+Source gateway xác nhận listener bind `0.0.0.0` trong container, không chỉ container localhost. Network access mới là giả thuyết khắc phục runtime host port; chưa có runtime evidence sau recreate.
+
+```mermaid
+flowchart LR
+  Host[Host loopback 127.0.0.1:13002] --> G[Muse Gateway]
+  G --- I[(muse_poc_test internal)]
+  G --- A[(muse_poc_access bridge)]
+  N[n8n test] --- I
+  N --- A
+  I --- B[Backend test]
+  I --- DB[(MongoDB test)]
+```
+
+Chỉ Gateway và n8n dùng chung access bridge. Backend/MongoDB không gắn bridge này; không publish host port. Host mapping tiếp tục chỉ loopback.
+
+Lệnh operator áp dụng sau khi duyệt runtime fix chỉ nhắm Gateway, không tự start dependency:
+
+```bash
+sudo docker compose --project-name sma-muse-poc-test --profile external --env-file infrastructure/.env.muse-poc-test -f infrastructure/compose.muse-poc-test.yaml up -d --no-deps --force-recreate muse-gateway
+```
+
+Không thêm profile `workflow`; lệnh không recreate Backend/MongoDB và không bật n8n.
 
 Đã tạo local secret files cho test environment bằng `scripts/prepare_muse_poc_test_env.sh`. Files đều mode 0600, bị gitignore; token agent 256-bit nằm trong file riêng và Backend chỉ nhận hash. Hash đối chiếu đúng, giá trị không được in. Các container chưa chạy. Không commit hai file secret.
 
-Compose resolved-config validation **PASS** trong bộ nhớ: Backend/Mongo không publish ports; n8n/Gateway chỉ `127.0.0.1`; volumes có prefix project test; network internal; Backend env chỉ có token hash. Docker daemon chưa được hỏi để tạo service.
+Compose resolved-config validation **PASS** trong bộ nhớ: Mongo/Backend chỉ internal network, n8n/Gateway dual-homed, access network bridge, host ports loopback, volumes thuộc project test, Backend env chỉ có token hash. Đây không phải runtime PASS.
+
+### Operator-confirmed incident và trạng thái runtime
+
+- Operator xác nhận Backend image build, isolated MongoDB/media volumes/network được tạo; MongoDB và Backend hiện Healthy. Những state này là operator-reported, chưa được đọc lại trong Docker API ở lượt sửa source.
+- MongoDB từng exit code 48 với `Address already in use`; initialization sau đó hoàn tất và một lần manual restart khiến MongoDB cùng Backend khỏe mạnh. **Root cause chưa xác định**; không kết luận do network fix.
+- Gateway được báo exit code 0/restart count 0, logs rỗng; Docker inspect cho thấy configured host binding `127.0.0.1:13002` nhưng runtime binding `null`. Request host tới `http://127.0.0.1:13002/` bị connection refused.
+- Operator nghi `muse_poc_test` internal-only có thể ngăn port publication hoạt động. Đây là **hypothesis**, cần recreate riêng gateway và kiểm tra runtime binding/HTTP sau đó.
+- Gateway source listener đang bind wildcard `0.0.0.0` bên trong container. Static test xác nhận; runtime socket chưa xác minh lại.
 
 ## 3. Muse credentials và outbound connectivity
 
-Tài liệu công khai hiện hành của Meta mô tả **Muse Connector Platform**: credentials/API key cần được cung cấp qua secure flow; connector cần nộp thông tin, business verification, test account và trải qua security/review trước khi được discoverable. Tài liệu công khai không xác nhận tài khoản Muse cá nhân có thể khai báo tùy ý một HTTP connector có Bearer credential, cũng không xác nhận custom connector hỗ trợ multipart upload từ scheduled agent. Vì vậy:
+Operator báo cáo các capability dưới đây; đây là **Muse-reported**, chưa có request thực tế xác nhận:
 
-- An toàn nhập/lưu Bearer credential trong đúng tài khoản Muse và khả năng gửi multipart: **BLOCKED/UNKNOWN**, cần operator xác nhận trong UI/plan hoặc quyền truy cập connector chính thức.
+| Capability | Nguồn/kết quả |
+|---|---|
+| Personal custom HTTP connector | Muse-reported; NOT VERIFIED |
+| Secure Bearer credential storage | Muse-reported; NOT VERIFIED end-to-end |
+| Authenticated POST JSON | Muse-reported; NOT VERIFIED end-to-end |
+| Multipart upload | UNVERIFIED |
+| Reuse credential in unattended cron | UNVERIFIED |
+| Hostname allowlist theo registered hostname | Muse-reported; cần đăng ký hostname trước khi tạo connector |
+
+Tài liệu công khai hiện hành của Meta mô tả **Muse Connector Platform** với quy trình submit/review; không xác nhận các capability riêng trong tài khoản operator. Xem [Muse Connector Guidelines](https://platform.muse.ai/docs). Vì vậy:
+
+- Bearer secure field và POST JSON được operator báo cáo nhưng chưa có integration evidence. Multipart và unattended cron vẫn **BLOCKED/UNKNOWN**.
 - Không đưa token vào prompt/chat, URL, script arguments hoặc workflow export. Chỉ dùng secure credential field nếu Muse thực sự cung cấp và hỗ trợ cho endpoint này.
 - Nếu không có credential field an toàn hoặc multipart, dừng B1–B3 integration; không chuyển auth sang query parameter, Basic auth yếu, public unauthenticated route hay browser automation.
 - Meta Connector Platform có quy trình submit/review; đạt hướng dẫn không đồng nghĩa được chấp thuận. Xem [Muse Connector Guidelines](https://platform.muse.ai/docs).
@@ -140,11 +187,11 @@ Không dùng `down -v`, không xóa volume. Token/env files vẫn được giữ
 ## 9. Bằng chứng Phase B hiện tại
 
 - Secret generator shell syntax: PASS; đã tạo test env + token, mode 0600/hash-match PASS, không in giá trị.
-- Isolated Compose resolved config: PASS (ports/volumes/network/hash được kiểm tra trong bộ nhớ, không in env); không khởi chạy service.
+- Isolated Compose resolved config sau two-network fix: PASS tĩnh; chưa khởi chạy hoặc recreate.
 - Cloudflared availability: NOT INSTALLED.
-- Docker runtime status/volume inventory: BLOCKED bởi socket permission.
-- Muse custom connector/API key/multipart/scheduler/quota: UNKNOWN; cần kiểm tra tài khoản và capability thật.
+- Docker incident/binding status: operator-confirmed; root cause chưa được xác minh. Runtime sau network fix NOT RUN.
+- Muse custom connector/Bearer/POST JSON: Muse-reported, chưa độc lập verify; multipart/cron/quota UNKNOWN.
 - WF05/runtime tests, B1–B5 Muse: NOT RUN.
 - Real publishing: NOT RUN by design.
 
-**Cổng hiện tại:** xin operator chạy duy nhất lệnh inventory ở câu trả lời để xác nhận Docker services; chưa xin tạo container hay bật tunnel. Sau khi kiểm tra trạng thái Muse Connector credential/multipart trong tài khoản, mới đề xuất approval riêng cho local isolated services và external network.
+**Cổng hiện tại:** operator có thể recreate riêng `muse-gateway` bằng lệnh ở câu trả lời; không dùng `--profile workflow`, nên n8n không khởi chạy. Sau đó cần trả runtime binding, container state và GET `/` result. Đây không bật tunnel hay gửi Muse request.
