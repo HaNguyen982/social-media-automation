@@ -64,10 +64,14 @@ export const KnowledgeSchema = SchemaFactory.createForClass(KnowledgeEntry);
 export class KnowledgeService {
   constructor(@InjectModel(KnowledgeEntry.name) private readonly entries: Model<KnowledgeEntry>) {}
 
-  list(q = '') {
+  list(q = '', kind?: string, tradition?: string) {
     const cleaned = q.trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const match = new RegExp(cleaned, 'i');
-    return this.entries.find(cleaned ? { $or: [{ title: match }, { summary: match }] } : {})
+    return this.entries.find({
+      ...(cleaned ? { $or: [{ title: match }, { summary: match }] } : {}),
+      ...(kind === 'DISEASE' || kind === 'REMEDY' ? { kind } : {}),
+      ...(tradition === 'EASTERN' || tradition === 'WESTERN' ? { tradition } : {}),
+    })
       .sort({ updatedAt: -1 }).limit(100).lean().exec();
   }
 
@@ -116,7 +120,9 @@ export class KnowledgeController {
   constructor(private readonly knowledge: KnowledgeService) {}
 
   @Get()
-  list(@Query('q') q?: string) { return this.knowledge.list(typeof q === 'string' ? q : ''); }
+  list(@Query('q') q?: string, @Query('kind') kind?: string, @Query('tradition') tradition?: string) {
+    return this.knowledge.list(typeof q === 'string' ? q : '', kind, tradition);
+  }
 
   @Post()
   create(@Body() input: KnowledgeDto) { return this.knowledge.create(input); }

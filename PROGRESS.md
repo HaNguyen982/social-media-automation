@@ -140,3 +140,15 @@ PASS 28/28 Jest, build Next.js, lint và smoke Next.js qua stub HTTP với login
 Phase 07 `efe5ff1` đã push và đối chiếu GitHub. Duy trì Compose laptop, bổ sung media volume, renderer trong image, readiness MongoDB và tùy chọn Caddy HTTPS cho VPS. Biến môi trường mẫu chỉ chứa mặc định công khai hoặc để trống. [Runbook triển khai và phục hồi](docs/PHASE_08_DEPLOYMENT.md)
 
 Đã cập nhật Next.js 16.5.0, React 19.3.1 và Mongoose 9.12.2 sau khi audit phát hiện advisory. `npm audit --omit=dev` báo 0 advisory cho Backend và Frontend. Compose validate, Caddy validate, Next build/lint/smoke và 30/30 Jest PASS. Đã dump/restore MongoDB fixture bằng Database Tools 100.20.1 vào namespace mới và kiểm tra bài cùng lịch sử reviewer. Chưa build image/recreate Docker trong phiên này, chưa deploy VPS và chưa restore backup n8n đích. Bước tiếp theo là nghiệm thu workflow và tổng hợp demo.
+
+### Phase 09 — Nghiệm thu tích hợp (đang thực hiện)
+
+WF02 E2E: **BLOCKED** tại `scripts/test_mvp_n8n.py:249`: `request(opener, waiting, headers={'Authorization': basic}, expected=200)` chờ GET `formWaitingUrl`; helper HTTP có timeout 15 giây và request không nhận được phản hồi trước timeout. Không chạy lại test hoặc điều tra n8n internals theo chỉ thị. WF01 n8n → Ollama stub → Backend/MongoDB đã PASS trong fixture độc lập. WF02 approve/reject chưa được xác minh end-to-end; giữ nguyên gate người duyệt. Quay lại trong final integration.
+
+Kiểm kê source: Phase 04–08 triển khai; unit/integration API, render video, Next smoke và khôi phục SQLite cô lập có bằng chứng đã ghi ở trên. WF03 candidate chạy trên n8n cô lập với payload LIVE nhưng chỉ một log SIMULATED và không gọi provider. Chưa có bằng chứng PUT draft WF03 trên runtime đích. Docker image mới chưa build/recreate; Docker runtime, WF04 credential/runtime, VPS/HTTPS và live Facebook/Buffer chưa xác minh.
+
+Kiểm thử tiếp tục độc lập WF02: Backend Jest 4 suite, 29 PASS và 1 SKIP; Nest build PASS; oxlint exit 0 với 3 warning fixture/comparator. Frontend ESLint và `tsc --noEmit` PASS. Next production build trong `/tmp`, smoke qua HTTP stub PASS; Chrome xác nhận Calendar lưu/reload và Knowledge lọc `kind=DISEASE` + `tradition=WESTERN`, chỉ hiển thị fixture khớp. Thay đổi bộ lọc Knowledge có kiểm thử Jest API và browser fixture.
+
+Kiểm kê phạm vi hiện tại: Phase 03–08 source implementation có sẵn; Phase 04–08 runtime integration còn phần chưa nghiệm thu. Trong Phase 09, WF01 và WF03 fixture PASS độc lập; WF02 form BLOCKED; WF04 tick n8n chưa xác minh; người xác minh y khoa production chưa được provision; draft WF03 runtime chưa cập nhật; Docker image deployment chưa build/recreate trong checkpoint; VPS/HTTPS và Facebook/Buffer live chưa chạy. Dữ liệu nội dung đang phục vụ không bị sửa.
+
+Mốc tiếp theo: chạy acceptance fixture WF04 không phụ thuộc WF02, kiểm tra diff và chia checkpoint chỉ gồm thay đổi đã kiểm chứng; giữ script E2E WF02 đang BLOCKED riêng cho lần cuối.

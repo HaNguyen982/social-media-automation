@@ -12,7 +12,7 @@ Nhập các mục mẫu dưới đây từ `/knowledge` hoặc `POST /api/knowle
 
 ## Tích hợp WF01
 
-- Giữ [export WF01 Phase 03](../n8n_workflow/WF01-CreateAutomatic.json) làm mốc cho runbook đối chiếu. [Export Phase 05](../n8n_workflow/phase05/WF01-CreateAutomatic.json) giữ 14 node, ID và topology. Delta chức năng nằm ở `Prepare Topic`, lời nhắc Ollama và payload lưu bài.
+- Giữ [export WF01 Phase 03](../n8n_workflow/WF01-CreateAutomatic.json) làm mốc cho runbook đối chiếu. [Export Phase 05](../n8n_workflow/phase05/WF01-CreateAutomatic.json) giữ 14 node, node ID và topology. Delta nhận context, lấy chủ đề từ yêu cầu, bỏ URL do mô hình tạo, giữ lựa chọn nhánh AI và chuyển revision nguồn vào payload lưu bài.
 - Trong môi trường cô lập, gắn credential và URL nội bộ, dùng Ollama thật hoặc stub đã gắn nhãn. Chỉ đặt `N8N_WF01_KNOWLEDGE_ENABLED=true` cho Frontend sau khi đồng bộ và xác minh export tương ứng ở môi trường đích.
 - Generator gửi tối đa ba ID. Backend lấy bản đã đối chiếu nguồn. Khi WF01 lưu bài, Backend so lại revision và lưu URL từ bản ghi nguồn cùng `knowledgeRefs`. URL từ mô hình không được lấy làm provenance. WF01 tiếp tục lưu bản chờ duyệt biên tập.
 - Nghiệm thu runtime yêu cầu tạo fixture từ Generator, đọc lại `sourceUrls`, `knowledgeRefs` và trạng thái review, rồi thử sửa mục tri thức trước callback lưu bài để thấy HTTP 409.

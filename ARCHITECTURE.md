@@ -98,26 +98,28 @@ Backend là nguồn quyết định. Cả kết quả AI APPROVED và NEEDS_REVI
 
 Backend so khớp snapshot hiện tại khi claim và trả lại chính nội dung sẽ gửi cùng attempt ID. WF03 SIMULATION chỉ ghi log. Nhánh LIVE gửi từ dữ liệu claim, rồi chốt trạng thái hoặc giữ khóa để đối soát. Callback lỗi được đọc lại theo ID của bài và kết quả provider. Mọi thay đổi ở đây đã áp dụng trong repository. Các bước cập nhật instance thật cần phê duyệt riêng. [Báo cáo Phase 03](docs/PHASE_03_REPORT.md)
 
-## Kiến trúc đề xuất cho các phase còn lại
+## Kiến trúc MVP trong source sau Phase 08
 
 ```mermaid
 flowchart LR
     UI["Dashboard quản trị"] --> API["NestJS: eligibility, CRUD, jobs, media"]
     Reviewer["Người xác minh y khoa được ủy quyền"] --> API
-    Cron["n8n Schedule Trigger"] --> API
-    Cron --> WF01["WF01: sinh bài từ context có nguồn"]
+    Cron["WF04 n8n Schedule Trigger"] --> API
+    API --> WF01["WF01: sinh bài từ context có nguồn"]
     WF01 --> API
-    Cron --> WF03["WF03: claim, publish, callback"]
+    UI --> WF02["WF02: Form duyệt biên tập"]
+    WF02 --> API
+    UI --> WF03["WF03: xuất bản động"]
     WF03 --> API
     API --> DB[("MongoDB: content, knowledge, job, media, log")]
     API --> Render["TTS + FFmpeg, một render đồng thời"]
     Render --> Disk[("Volume media")]
-    WF03 --> Provider["SIMULATION / Buffer khi được phép"]
+    WF03 -. "Export LIVE riêng, sau phê duyệt" .-> Provider["Buffer"]
 ```
 
-- Lịch đăng và media sẽ dùng lại eligibility và claim đã triển khai ở Phase 03. Thiếu xác minh hợp lệ thì chặn, giữ nguyên đánh giá ban đầu của AI.
-- Schedule Trigger dùng lại WF01/WF03 với job record định danh duy nhất cho lần chạy. Bài do lịch tạo vẫn chờ duyệt. Lịch đăng và đăng tay dùng cùng eligibility/claim. Khi lần chạy dở dang, giữ trạng thái để đối soát.
-- Knowledge lưu metadata và URL nguồn đã kiểm chứng. WF01 dùng context do Backend cung cấp và lưu provenance. Video có review riêng theo phiên bản, render lưu file trong volume và metadata trong MongoDB. Đường preview yêu cầu xác thực. Chỉ mở đường cấp file cho Buffer khi quyền kênh, quyền asset và hosting được xác minh.
+- WF04 gọi tick Backend. Tick reserve mỗi job một lần, gọi webhook WF01 cho lịch tạo và ghi log SIMULATION cho lịch xuất bản sau khi đối chiếu revision/eligibility. Bài do lịch tạo vẫn chờ duyệt. Kết quả thực thi không rõ giữ job để đối soát.
+- WF02 cập nhật duyệt biên tập. Backend giữ chính sách xác minh y khoa và claim thật gắn với revision/attempt. Candidate WF03 triển khai theo runbook chỉ dẫn đến đọc bài và ghi log mô phỏng.
+- Knowledge lưu URL đã đối chiếu và revision. WF01 nhận context từ Backend đã xác thực và lưu provenance. Video có reviewer và revision riêng, script Ollama hoặc trích đoạn có nhãn, TTS tiếng Việt, FFmpeg và volume bền. Đường preview cần phiên quản trị. Mô phỏng video kiểm lại bài nguồn và chỉ ghi nhật ký.
 
 ```mermaid
 flowchart LR
@@ -135,4 +137,4 @@ flowchart LR
     N8N --> Backup
 ```
 
-VPS giữ topology Compose. Nếu WF02 form cần truy cập từ xa, chỉ mở route form đã có kiểm soát truy cập. Bảo vệ riêng encryption key khi backup và thực hành restore trên môi trường tách biệt. Điều kiện triển khai và fallback ở [MASTER_PLAN.md](MASTER_PLAN.md).
+Compose nền giữ topology laptop. VPS dùng overlay Caddy và n8n quản trị qua SSH tunnel. Phase 08 xác minh cấu hình cục bộ. Mốc n8n runtime và việc triển khai thực tế được cập nhật tại [PROGRESS.md](PROGRESS.md). Các lệnh có phê duyệt nằm trong [runbook triển khai](docs/PHASE_08_DEPLOYMENT.md).

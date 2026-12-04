@@ -14,6 +14,8 @@ const field = "rounded border bg-background p-2 text-sm";
 export default function KnowledgePage() {
   const [rows, setRows] = useState<Record[] | null>(null);
   const [query, setQuery] = useState("");
+  const [kind, setKind] = useState("");
+  const [tradition, setTradition] = useState("");
   const [form, setForm] = useState<Entry>(initial);
   const [editing, setEditing] = useState<string>();
   const [message, setMessage] = useState("");
@@ -28,7 +30,8 @@ export default function KnowledgePage() {
     setMessage("");
     try {
       await operation();
-      setRows(await mvpApi<Record[]>(`knowledge?q=${encodeURIComponent(query)}`));
+      const params = new URLSearchParams({ q: query, kind, tradition });
+      setRows(await mvpApi<Record[]>(`knowledge?${params}`));
       setMessage(success);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Không xử lý được yêu cầu.");
@@ -46,8 +49,14 @@ export default function KnowledgePage() {
 
   return <main className="mx-auto max-w-5xl space-y-6 p-6">
     <h1 className="text-2xl font-semibold">Kho tri thức sức khỏe</h1>
-    <form className="flex gap-2" onSubmit={event => { event.preventDefault(); void perform(async () => {}); }}>
+    <form className="flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); void perform(async () => {}); }}>
       <input className={field} aria-label="Từ khóa" value={query} onChange={event => setQuery(event.target.value)} placeholder="Tìm tiêu đề hoặc tóm tắt" />
+      <select className={field} aria-label="Lọc loại mục" value={kind} onChange={event => setKind(event.target.value)}>
+        <option value="">Mọi loại</option><option value="DISEASE">Bệnh</option><option value="REMEDY">Biện pháp chăm sóc</option>
+      </select>
+      <select className={field} aria-label="Lọc nhóm y học" value={tradition} onChange={event => setTradition(event.target.value)}>
+        <option value="">Mọi nhóm</option><option value="EASTERN">Đông y</option><option value="WESTERN">Tây y</option>
+      </select>
       <button className={field} disabled={busy}>Tìm</button>
     </form>
     <form className="grid gap-2 rounded-lg border p-4" onSubmit={save}>

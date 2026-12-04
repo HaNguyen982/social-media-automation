@@ -135,9 +135,24 @@ T05-01 Jest/MongoDB cô lập PASS. API yêu cầu key, chỉ lưu URL HTTPS, ch
 
 Suite Backend dùng `PHASE06_TEST_TTS` và `PHASE06_TEST_FFMPEG` trỏ binary tuyệt đối trong môi trường thử. Nếu thiếu một binary, Jest skip T06-01. Không dùng dữ liệu bệnh nhân hoặc provider thật.
 
+## Tình trạng E2E n8n Phase 09
+
+| ID | Kết quả | Bằng chứng |
+|---|---|---|
+| W01 | PASS trong fixture tích hợp | WF01 đi qua n8n, Ollama stub, API Backend và MongoDB tạm. Lưu trạng thái chờ duyệt, AI `NEEDS_REVIEW`, provenance từ knowledge đã đối chiếu. |
+| W02 | BLOCKED | `scripts/test_mvp_n8n.py:249`: `request(opener, waiting, headers={'Authorization': basic}, expected=200)` GET `formWaitingUrl` không nhận response trong timeout HTTP 15 giây của helper. Không chạy lại hoặc điều tra internals tại checkpoint này. Chưa chứng minh trang, resume token, submit, approve hoặc reject. Giữ nguyên gate con người. |
+| W03 | PASS riêng trên n8n fixture Phase 03.1 | Yêu cầu LIVE chỉ ghi log SIMULATED; 0 claim/publish/provider request. |
+| W04 | NOT RUN trong chuỗi end-to-end mới | Chờ ca WF03 fixture sau WF02 hoặc chạy trực tiếp với nội dung fixture đủ điều kiện. |
+| W05 | NOT RUN trong chuỗi end-to-end mới | Tick WF04 theo phút chưa hoàn tất xác minh sinh bài và lịch SIMULATION trong script. |
+| W06 | PASS source graph check | Đã có graph/revision/runtime checks trong helper WF03. Đối chiếu WF01/02 runtime sau cập nhật còn chờ. |
+
+Không chạy lại toàn bộ suite WF02 để điều tra tại checkpoint này. Tiếp tục ở final integration với đoạn riêng có HTTP trace đã lọc và state execution SQLite fixture read-only.
+
 ## Smoke Frontend Phase 07
 
 PASS `python3 scripts/test_mvp_frontend.py PATH_NEXT_BUILD` qua Next production build với stub loopback. GET dữ liệu và media cần xác thực, tick nội bộ bị chặn từ browser, sai Origin trả 403, dashboard/Posts/Logs/Workflows render dữ liệu đã kiểm chứng từ response của stub. Jest xác nhận API lịch sử cần quyền và lọc đúng mode mô phỏng.
+
+Kết quả acceptance bổ sung: Frontend ESLint và `npx tsc --noEmit` PASS. Next.js 16.5.0 production build trong thư mục tạm PASS. `python3 scripts/test_mvp_frontend.py <build-tạm> /tmp/sma-n8n-engine.Xy1QMu/node_modules/playwright /usr/bin/google-chrome` PASS: auth/CSRF/data smoke, Calendar submit+reload và Knowledge filters cho `kind`/`tradition`. Chỉ dùng HTTP loopback stub, không gọi Backend production.
 
 ## Chuẩn bị triển khai Phase 08
 

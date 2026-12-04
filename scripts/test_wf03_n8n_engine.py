@@ -5,7 +5,9 @@ import hashlib
 import json
 import os
 import secrets
+import shutil
 import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -17,6 +19,32 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from phase03_1_workflow_sync import load_exports, verify_simulation
+
+
+def open_webhook(engine, base, article_id, revision, auth_value):
+    for _ in range(100):
+        try:
+            urlopen(base + '/healthz/readiness', timeout=1).close()
+            break
+        except URLError:
+            if engine.poll() is not None:
+                raise RuntimeError('Fixture n8n stopped')
+            time.sleep(.3)
+    else:
+        raise RuntimeError('Fixture n8n not ready')
+    body = {'contentId': article_id, 'contentRevision': revision, 'publishingMode': 'LIVE'}
+    request = Request(base + '/webhook/wf03-publish-content', json.dumps(body).encode(),
+                      {'Content-Type': 'application/json', 'X-Fixture-Auth': auth_value})
+    for attempt in range(30):
+        try:
+            with urlopen(request, timeout=10) as response:
+                if response.status not in (200, 202):
+                    raise RuntimeError('Fixture webhook not accepted')
+            return
+        except HTTPError as error:
+            if error.code != 404 or attempt == 29:
+                raise
+            time.sleep(.2)
 
 
 def main():
@@ -95,46 +123,38 @@ def main():
                 run('import:credentials', '--input=' + str(fixture / 'credentials.json'))
                 run('import:workflow', '--input=' + str(fixture / 'workflow.json'))
                 run('publish:workflow', '--id=' + workflow['id'])
-                engine = subprocess.Popen([binary, 'start'], env=env, stdout=log, stderr=log)
-                try:
-                    base = f'http://127.0.0.1:{port}'
-                    for _ in range(100):
-                        try:
-                            urlopen(base + '/healthz/readiness', timeout=1).close()
-                            break
-                        except URLError:
-                            if engine.poll() is not None:
-                                raise RuntimeError('Fixture n8n stopped')
-                            time.sleep(.3)
-                    else:
-                        raise RuntimeError('Fixture n8n not ready')
-                    body = {'contentId': article_id, 'contentRevision': revision, 'publishingMode': 'LIVE'}
-                    request = Request(base + '/webhook/wf03-publish-content', json.dumps(body).encode(),
-                                      {'Content-Type': 'application/json', 'X-Fixture-Auth': auth_value})
-                    for attempt in range(20):
-                        try:
-                            with urlopen(request, timeout=10) as response:
-                                if response.status not in (200, 202):
-                                    raise RuntimeError('Fixture webhook not accepted')
-                            break
-                        except HTTPError as error:
-                            if error.code != 404 or attempt == 19:
-                                raise
+
+                def exercise(environment, service_port):
+                    requests.clear()
+                    engine = subprocess.Popen([binary, 'start'], env=environment, stdout=log, stderr=log)
+                    try:
+                        open_webhook(engine, f'http://127.0.0.1:{service_port}', article_id, revision, auth_value)
+                        for _ in range(50):
+                            if len(requests) >= 2:
+                                break
                             time.sleep(.2)
-                    for _ in range(50):
-                        if len(requests) >= 2:
-                            break
-                        time.sleep(.2)
-                    assert [(method, path) for method, path, _ in requests] == [
-                        ('GET', '/api/contents/' + article_id), ('POST', '/api/publishing-logs')], requests
-                    simulated = requests[-1][2]
-                    assert simulated['publishingMode'] == 'SIMULATION' and simulated['logStatus'] == 'SIMULATED'
-                    assert not simulated.get('publishedAt') and not simulated.get('facebookPostId')
-                    assert content['status'] == 'APPROVED' and not content['publishedAt']
-                    print('PASS: n8n fixture, one SIMULATED log, zero claim/publish/provider requests')
-                finally:
-                    engine.terminate()
-                    engine.wait(timeout=25)
+                        assert [(method, path) for method, path, _ in requests] == [
+                            ('GET', '/api/contents/' + article_id), ('POST', '/api/publishing-logs')], requests
+                        simulated = requests[-1][2]
+                        assert simulated['publishingMode'] == 'SIMULATION' and simulated['logStatus'] == 'SIMULATED'
+                        assert not simulated.get('publishedAt') and not simulated.get('facebookPostId')
+                        assert content['status'] == 'APPROVED' and not content['publishedAt']
+                    finally:
+                        engine.terminate()
+                        engine.wait(timeout=25)
+
+                exercise(env, port)
+                print('PASS: n8n fixture, one SIMULATED log, zero claim/publish/provider requests', flush=True)
+                with tempfile.TemporaryDirectory(prefix='sma-engine-restore-') as backup:
+                    restored = Path(backup) / '.n8n'
+                    shutil.copytree(fixture / '.n8n', restored)
+                    with sqlite3.connect((restored / 'database.sqlite').as_uri() + '?mode=ro', uri=True) as database:
+                        assert database.execute('PRAGMA integrity_check').fetchone() == ('ok',)
+                    with socket.socket() as probe:
+                        probe.bind(('127.0.0.1', 0))
+                        restore_port = probe.getsockname()[1]
+                    exercise(dict(env, HOME=backup, N8N_USER_FOLDER=backup, N8N_PORT=str(restore_port)), restore_port)
+                print('PASS: n8n SQLite restore opens encrypted fixture credential and simulates in restore sandbox')
             except Exception:
                 log.seek(0)
                 print(log.read()[-4000:], file=sys.stderr)

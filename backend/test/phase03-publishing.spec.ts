@@ -231,6 +231,10 @@ describeWithMongo('Phase 03 with fresh MongoDB and an offline publishing provide
     await api().get(endpoint).expect(401);
     await api().post(endpoint).set('x-api-key', serviceKey).send({ ...payload, sources: [{ title: 'HTTP', url: 'http://example.org' }] }).expect(400);
     const created = (await api().post(endpoint).set('x-api-key', serviceKey).send(payload).expect(201)).body;
+    await api().get(`${endpoint}?tradition=WESTERN&kind=DISEASE&q=fixture`).set('x-api-key', serviceKey)
+      .expect(200).expect(({ body }) => expect(body).toEqual(expect.arrayContaining([expect.objectContaining({ _id: created._id })])));
+    await api().get(`${endpoint}?tradition=EASTERN&q=fixture`).set('x-api-key', serviceKey)
+      .expect(200).expect(({ body }) => expect(body).toHaveLength(0));
     const select = () => api().post(`${endpoint}/context`).set('x-api-key', serviceKey).send({ ids: [created._id] });
     await select().expect(409);
     await api().patch(`${endpoint}/${created._id}/verify-sources`).set('x-api-key', serviceKey).send({ revision: created.revision }).expect(200);
