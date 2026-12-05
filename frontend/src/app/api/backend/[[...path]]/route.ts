@@ -3,6 +3,7 @@ import {
   serverRequest,
   ServerApiError,
   isSensitiveEndpoint,
+  isAdminReadEndpoint,
   getInternalApiKey,
 } from "@/lib/server-api-client";
 import { validateAdminAuth, verifyCsrfOrigin } from "@/lib/admin-auth";
@@ -10,19 +11,20 @@ import { validateAdminAuth, verifyCsrfOrigin } from "@/lib/admin-auth";
 export const dynamic = "force-dynamic";
 
 interface RouteContext {
-  params: {
+  params: Promise<{
     path?: string[];
-  };
+  }>;
 }
 
 /**
  * Extract normalized subpath from route context params
  */
-function extractSubpath(context: RouteContext): string {
-  const segments = context.params?.path;
+async function extractSubpath(context: RouteContext): Promise<string | null> {
+  const segments = (await context.params).path;
   if (!segments || !Array.isArray(segments) || segments.length === 0) {
-    return "";
+    return null;
   }
+  if (segments.some(segment => !/^[a-z\d-]{1,100}$/i.test(segment))) return null;
   return segments.join("/");
 }
 
@@ -32,7 +34,8 @@ function extractSubpath(context: RouteContext): string {
  * - Forward safe read endpoints to backend without exposing API key
  */
 export async function GET(request: NextRequest, context: RouteContext) {
-  const subpath = extractSubpath(context);
+  const subpath = await extractSubpath(context);
+  if (!subpath) return NextResponse.json({ message: "Đường dẫn API không hợp lệ." }, { status: 404 });
 
   if (isSensitiveEndpoint(subpath)) {
     return NextResponse.json(
@@ -46,13 +49,17 @@ export async function GET(request: NextRequest, context: RouteContext) {
     );
   }
 
+  const adminRead = isAdminReadEndpoint(subpath);
+  if (adminRead && !(await validateAdminAuth(request)).authenticated) {
+    return NextResponse.json({ message: "Cần đăng nhập quản trị." }, { status: 401 });
+  }
   const search = request.nextUrl.search;
   const targetPath = subpath ? `${subpath}${search}` : search;
 
   try {
     const data = await serverRequest(targetPath, {
       method: "GET",
-      requiresApiKey: false,
+      requiresApiKey: adminRead,
     });
     return NextResponse.json(data);
   } catch (error: unknown) {
@@ -80,7 +87,8 @@ async function handleMutatingRequest(
   request: NextRequest,
   context: RouteContext
 ) {
-  const subpath = extractSubpath(context);
+  const subpath = await extractSubpath(context);
+  if (!subpath) return NextResponse.json({ message: "Đường dẫn API không hợp lệ." }, { status: 404 });
 
   // 1. Block sensitive endpoints unconditionally
   if (isSensitiveEndpoint(subpath)) {
@@ -160,12 +168,17 @@ async function handleMutatingRequest(
 
   const search = request.nextUrl.search;
   const targetPath = subpath ? `${subpath}${search}` : search;
+  const isReviewerRequest =
+    (method === "POST" && subpath === "contents/medical-reviewer/session") ||
+    (method === "PATCH" && /^(?:contents\/[a-f\d]{24}\/medical-verification|media\/[a-f\d]{24}\/review)$/i.test(subpath));
+  const reviewerKey = isReviewerRequest ? request.headers.get("x-medical-reviewer-key") : null;
 
   try {
     const data = await serverRequest(targetPath, {
       method,
       body,
       requiresApiKey: true,
+      headers: reviewerKey ? { "x-medical-reviewer-key": reviewerKey } : undefined,
     });
     return NextResponse.json(data);
   } catch (error: unknown) {

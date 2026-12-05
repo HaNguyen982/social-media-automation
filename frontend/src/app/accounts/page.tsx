@@ -1,47 +1,19 @@
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
-import { Share2, ArrowLeft } from "lucide-react";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import { requireAdminPage } from "@/lib/admin-page";
+import { workflowState, workflowStatuses } from "@/lib/operations";
 
-export default function AccountsPage() {
-  return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between pb-2 border-b border-border/60">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-            <Share2 className="w-5 h-5 text-primary" />
-            Tài Khoản Mạng Xã Hội
-          </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-            Quản lý kết nối Facebook Fanpages, Instagram Business và các kênh phân phối
-          </p>
-        </div>
-        <Link href="/">
-          <Button variant="outline" size="sm" className="text-xs gap-1.5">
-            <ArrowLeft className="w-3.5 h-3.5" />
-            Về Dashboard
-          </Button>
-        </Link>
-      </div>
+export const dynamic = "force-dynamic";
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base font-semibold">
-            Trang Tài Khoản Mạng Xã Hội (Social Accounts)
-          </CardTitle>
-          <CardDescription className="text-xs text-muted-foreground">
-            Quản lý Page Access Tokens, phân quyền xuất bản và theo dõi lượng người theo dõi các kênh vệ tinh.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="p-8 text-center border border-dashed rounded-lg bg-muted/20">
-            <Share2 className="w-8 h-8 text-muted-foreground mx-auto mb-2" />
-            <p className="text-sm font-medium text-foreground">
-              Module: Kết nối Fanpage & Kênh phân phối
-            </p>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-  );
+export default async function AccountsPage() {
+  await requireAdminPage("/accounts");
+  const wf03 = (await workflowStatuses()).find(row => row.code === "WF03");
+  return <main className="space-y-5">
+    <h1 className="text-2xl font-semibold">Kênh xuất bản</h1>
+    <section className="space-y-2 rounded-lg border p-4">
+      <h2 className="font-semibold">Facebook qua Buffer</h2>
+      <p className="text-sm">{wf03 ? workflowState(wf03) : "Chưa có dữ liệu WF03"}</p>
+      <p className="text-sm text-muted-foreground">Tài khoản và kênh được quản lý trong n8n. Quyền provider và khả năng đăng chỉ được xác nhận qua ca thử được phê duyệt.</p>
+      <Link className="text-sm underline" href="/logs">Xem lịch sử xuất bản</Link>
+    </section>
+  </main>;
 }

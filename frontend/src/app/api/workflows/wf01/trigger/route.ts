@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { validateAdminAuth, verifyCsrfOrigin } from "@/lib/admin-auth";
 import { TriggerWF01Response } from "@/types/workflow";
+import { serverRequest } from "@/lib/server-api-client";
 
 export const dynamic = "force-dynamic";
 
@@ -107,12 +108,12 @@ export async function POST(
   }
 
   const topic = topicRaw.trim();
-  if (topic.length > 150) {
+  if (topic.length > 100) {
     return NextResponse.json(
       {
         success: false,
         error: "VALIDATION_ERROR",
-        message: "Chủ đề (topic) không được vượt quá 150 ký tự.",
+        message: "Chủ đề (topic) không được vượt quá 100 ký tự.",
       },
       { status: 400 }
     );
@@ -166,9 +167,26 @@ export async function POST(
     process.env.N8N_WF01_WEBHOOK_URL?.trim() || DEFAULT_N8N_WF01_WEBHOOK_URL;
 
   // 8. Prepare outgoing request payload for node `Prepare Topic`
-  const outgoingPayload: { topic: string; suggestedTitle?: string } = {
+  const ids = payload.knowledgeIds;
+  if (ids !== undefined && (!Array.isArray(ids) || ids.length > 3 ||
+      ids.some(id => typeof id !== "string" || !/^[a-f0-9]{24}$/.test(id)))) {
+    return NextResponse.json({ success: false, error: "VALIDATION_ERROR", message: "Chọn tối đa ba nguồn hợp lệ." }, { status: 400 });
+  }
+  let knowledgeContext: unknown;
+  if (Array.isArray(ids) && ids.length) {
+    if (process.env.N8N_WF01_KNOWLEDGE_ENABLED !== "true") {
+      return NextResponse.json({ success: false, error: "KNOWLEDGE_NOT_CONFIGURED", message: "WF01 runtime chưa bật tích hợp tri thức." }, { status: 503 });
+    }
+    try {
+      knowledgeContext = await serverRequest("/knowledge/context", { method: "POST", body: { ids } });
+    } catch {
+      return NextResponse.json({ success: false, error: "KNOWLEDGE_UNAVAILABLE", message: "Không đọc được phiên bản nguồn đã đối chiếu. Hãy kiểm tra kho tri thức." }, { status: 409 });
+    }
+  }
+  const outgoingPayload = {
     topic,
     ...(suggestedTitle ? { suggestedTitle } : {}),
+    ...(knowledgeContext ? { knowledgeContext } : {}),
   };
 
   // 9. Execute server-to-server fetch to n8n webhook

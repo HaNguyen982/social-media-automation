@@ -13,6 +13,8 @@ import {
   Settings,
   ShieldCheck,
   Bot,
+  BookOpen,
+  Video,
   LogOut,
   LogIn,
 } from "lucide-react";
@@ -42,14 +44,14 @@ const navItems: NavItem[] = [
     title: "Quản lý bài viết",
     href: "/posts",
     icon: FileText,
-    badge: "Live API",
-    badgeVariant: "default",
   },
   {
     title: "Lịch nội dung",
     href: "/calendar",
     icon: Calendar,
   },
+  { title: "Kho tri thức", href: "/knowledge", icon: BookOpen },
+  { title: "Video và phụ đề", href: "/media", icon: Video },
   {
     title: "Tài khoản MXH",
     href: "/accounts",
@@ -59,8 +61,6 @@ const navItems: NavItem[] = [
     title: "Quy trình n8n",
     href: "/workflows",
     icon: Workflow,
-    badge: "3 đang chạy",
-    badgeVariant: "success",
   },
   {
     title: "Nhật ký hoạt động",

@@ -7,11 +7,14 @@ import {
 } from '@nestjs/common';
 
 import { InjectModel } from '@nestjs/mongoose';
-import { isValidObjectId, Model, Types } from 'mongoose';
+import { randomUUID } from 'node:crypto';
+import { isValidObjectId, Model, QueryFilter, Types } from 'mongoose';
+import { KnowledgeService } from '../knowledge/knowledge.module';
 import {
   Content,
   ContentDocument,
   ContentStatus,
+  MedicalVerification,
   ReconciliationStatus,
 } from './schemas/content.schema';
 
@@ -20,49 +23,75 @@ import {
   ReviewContentDto,
   PublishContentDto,
   MarkReconciliationDto,
+  VerifyMedicalContentDto,
 } from './dto/create-content.dto';
+import {
+  contentRevision,
+  hasOpenReconciliation,
+  hasPublishingHistory,
+  isEditoriallyApproved,
+  publishingEligibility,
+} from './publishing-eligibility';
+
+type ContentRecord = Content & { _id: Types.ObjectId; updatedAt?: Date };
 
 @Injectable()
 export class ContentsService {
   constructor(
     @InjectModel(Content.name)
     private readonly contentModel: Model<ContentDocument>,
-  ) { }
+    private readonly knowledge: KnowledgeService,
+  ) {}
 
   // 1. Tạo nội dung mới
   async create(dto: CreateContentDto) {
+    if (dto.status && dto.status !== ContentStatus.PENDING_REVIEW && dto.status !== ContentStatus.REJECTED) {
+      throw new BadRequestException('Nội dung mới chỉ có thể chờ duyệt biên tập hoặc bị từ chối.');
+    }
+    const refs = dto.knowledgeRefs ?? [];
+    const context = refs.length ? await this.knowledge.context(refs.map(({ id }) => id)) : [];
+    if (refs.some(ref => !context.some(entry => entry.id === ref.id && entry.revision === ref.revision))) {
+      throw new ConflictException('Nguồn tri thức đã đổi kể từ lúc tạo nội dung.');
+    }
     const content = await this.contentModel.create({
       title: dto.title,
       topic: dto.topic,
       body: dto.body,
-      sourceUrls: dto.sourceUrls ?? [],
+      sourceUrls: refs.length ? [...new Set(context.flatMap(({ sources }) => sources.map(({ url }) => url)))] : dto.sourceUrls ?? [],
+      knowledgeRefs: refs.length ? refs : undefined,
       status: dto.status ?? ContentStatus.PENDING_REVIEW,
       medicalReview: dto.medicalReview,
-      reviewStatus: dto.reviewStatus ?? 'NOT_REVIEWED',
-      requiresHumanReview: dto.requiresHumanReview ?? false,
+      reviewStatus: dto.reviewStatus === 'HUMAN_APPROVED' ? 'NOT_REVIEWED' : dto.reviewStatus ?? 'NOT_REVIEWED',
+      requiresHumanReview: dto.status !== ContentStatus.REJECTED,
       reviewMessage: dto.reviewMessage ?? '',
     });
 
-    return content;
+    return this.response(content.toObject());
   }
 
   // 2. Lấy danh sách nội dung
   async findAll(status?: ContentStatus) {
     const filter = status ? { status } : {};
 
-    return this.contentModel
+    const contents = await this.contentModel
       .find(filter)
       .sort({ createdAt: -1 })
+      .lean()
       .exec();
+    return contents.map((content) => this.response(content));
   }
 
   // 3. Lấy chi tiết một nội dung
   async findOne(id: string) {
+    return this.response(await this.findRecord(id));
+  }
+
+  private async findRecord(id: string): Promise<ContentRecord> {
     if (!isValidObjectId(id)) {
       throw new BadRequestException('ID bài viết không hợp lệ');
     }
 
-    const content = await this.contentModel.findById(id).exec();
+    const content = await this.contentModel.findById(id).lean().exec();
 
     if (!content) {
       throw new NotFoundException('Không tìm thấy bài viết');
@@ -71,89 +100,148 @@ export class ContentsService {
     return content;
   }
 
+  private response(content: ContentRecord) {
+    const { medicalVerifications, publishingAttemptId: _attemptId, ...fields } = content;
+    const revision = contentRevision(content);
+    const latest = medicalVerifications?.at(-1);
+    return {
+      ...fields,
+      contentRevision: revision,
+      medicalVerification: latest && {
+        decision: latest.decision,
+        verifiedAt: latest.verifiedAt,
+        revision: latest.revision,
+      },
+      publishingEligibility: publishingEligibility(content, revision),
+    };
+  }
+
   // 4. Duyệt nội dung
   async approve(id: string, reviewDto: ReviewContentDto) {
-    const content = await this.findOne(id);
-
-    if (content.status !== ContentStatus.PENDING_REVIEW) {
-      throw new ConflictException(
-        'Chỉ có thể duyệt bài đang chờ kiểm duyệt',
-      );
-    }
-
-    content.status = ContentStatus.APPROVED;
-    content.reviewStatus = 'HUMAN_APPROVED';
-    content.requiresHumanReview = false;
-    content.reviewMessage =
-      reviewDto.reviewMessage ||
-      'Đã được người kiểm duyệt phê duyệt.';
-    content.reviewer = reviewDto.reviewer || 'HUMAN_REVIEWER';
-    content.reviewedAt = new Date();
-
-    return content.save();
+    return this.reviewEditorially(id, reviewDto, true);
   }
 
   // 5. Từ chối nội dung
   async reject(id: string, reviewDto: ReviewContentDto) {
-    const content = await this.findOne(id);
-
-    if (content.status !== ContentStatus.PENDING_REVIEW) {
-      throw new ConflictException(
-        'Chỉ có thể từ chối bài viết đang chờ kiểm duyệt',
-      );
-    }
-
-    content.status = ContentStatus.REJECTED;
-    content.reviewStatus = 'HUMAN_REJECTED';
-    content.requiresHumanReview = false;
-    content.reviewMessage =
-      reviewDto.reviewMessage ||
-      'Bài viết đã bị người kiểm duyệt từ chối.';
-    content.reviewer = reviewDto.reviewer || 'HUMAN_REVIEWER';
-    content.reviewedAt = new Date();
-
-    return content.save();
+    return this.reviewEditorially(id, reviewDto, false);
   }
 
-  // 6. Khóa bài viết trước khi gửi sang Buffer
-  async claimForPublishing(id: string) {
-    if (!isValidObjectId(id)) {
-      throw new BadRequestException('ID bài viết không hợp lệ');
+  private async reviewEditorially(id: string, dto: ReviewContentDto, approved: boolean) {
+    const current = await this.findRecord(id);
+    if (current.status !== ContentStatus.PENDING_REVIEW) {
+      throw new ConflictException('Chỉ có thể duyệt hoặc từ chối bài đang chờ duyệt biên tập.');
     }
 
-    const filter: Record<string, unknown> = {
-      _id: new Types.ObjectId(id),
-      status: ContentStatus.APPROVED,
-      reviewStatus: 'HUMAN_APPROVED',
-      requiresHumanReview: false,
-      facebookPostId: '',
-      publishedAt: null,
-      'medicalReview.decision': 'APPROVED',
-    };
+    const content = await this.contentModel.findOneAndUpdate(
+      this.snapshotFilter(current),
+      {
+        $set: {
+          status: approved ? ContentStatus.APPROVED : ContentStatus.REJECTED,
+          reviewStatus: approved ? 'HUMAN_APPROVED' : 'HUMAN_REJECTED',
+          requiresHumanReview: false,
+          reviewMessage: dto.reviewMessage || (approved ? 'Đã duyệt biên tập.' : 'Đã từ chối biên tập.'),
+          reviewer: dto.reviewer || 'HUMAN_REVIEWER',
+          reviewedAt: new Date(),
+        },
+      },
+      { returnDocument: 'after' },
+    ).lean().exec();
 
+    if (!content) throw new ConflictException('Bài viết đã thay đổi. Vui lòng tải lại.');
+    return this.response(content);
+  }
+
+  async verifyMedicalContent(id: string, dto: VerifyMedicalContentDto, reviewerId: string) {
+    const current = await this.findRecord(id);
+    if (!isEditoriallyApproved(current) || hasPublishingHistory(current) ||
+        hasOpenReconciliation(current) || current.publishingAttemptId) {
+      throw new ConflictException('Chỉ xác minh bài đã duyệt biên tập và chưa được xử lý xuất bản.');
+    }
+    if (dto.contentRevision !== contentRevision(current)) {
+      throw new ConflictException('Nội dung đã thay đổi. Vui lòng tải lại và kiểm tra lại bài viết.');
+    }
+
+    const verification: MedicalVerification = {
+      decision: dto.decision,
+      reviewerId,
+      verifiedAt: new Date(),
+      notes: dto.notes,
+      references: dto.references,
+      revision: dto.contentRevision,
+    };
+    const content = await this.contentModel.findOneAndUpdate(
+      this.snapshotFilter(current),
+      { $push: { medicalVerifications: verification } },
+      { returnDocument: 'after', runValidators: true },
+    ).lean().exec();
+    if (!content) throw new ConflictException('Bài viết hoặc kết quả xác minh đã thay đổi. Vui lòng tải lại.');
+    return this.response(content);
+  }
+
+  // Bind the decision to the complete snapshot checked above, including the
+  // append-only verification count. Competing writes cannot reuse that snapshot.
+  private snapshotFilter(content: ContentRecord): QueryFilter<Content> {
+    return {
+      _id: content._id,
+      updatedAt: content.updatedAt ?? null,
+      title: content.title ?? null,
+      topic: content.topic ?? null,
+      body: content.body ?? null,
+      sourceUrls: content.sourceUrls ?? null,
+      $and: [{ $expr: { $eq: [
+        { $ifNull: ['$knowledgeRefs', []] }, { $literal: content.knowledgeRefs ?? [] },
+      ] } }],
+      status: content.status,
+      reviewStatus: content.reviewStatus ?? null,
+      requiresHumanReview: content.requiresHumanReview ?? null,
+      'medicalReview.decision': content.medicalReview?.decision ?? null,
+      facebookPostId: content.facebookPostId ?? null,
+      facebookPostUrl: content.facebookPostUrl ?? null,
+      bufferPostId: content.bufferPostId ?? null,
+      publishedAt: content.publishedAt ?? null,
+      reconciliationStatus: content.reconciliationStatus ?? null,
+      publishingAttemptId: content.publishingAttemptId ?? null,
+      $expr: {
+        $eq: [{ $size: { $ifNull: ['$medicalVerifications', []] } }, content.medicalVerifications?.length ?? 0],
+      },
+    };
+  }
+
+  async claimForPublishing(id: string, expectedRevision: string) {
+    const current = await this.findRecord(id);
+    const revision = contentRevision(current);
+    const eligibility = publishingEligibility(current, revision);
+    if (!eligibility.eligible) {
+      throw new ConflictException({ ...eligibility, error: 'PUBLISHING_BLOCKED', statusCode: 409 });
+    }
+    if (expectedRevision !== revision) {
+      throw new ConflictException('Nội dung đã thay đổi. Vui lòng tải lại trước khi xuất bản.');
+    }
+    const publishingAttemptId = randomUUID();
     const content = await this.contentModel
       .findOneAndUpdate(
-        filter,
+        this.snapshotFilter(current),
         {
           $set: {
             status: ContentStatus.PUBLISHING,
             reconciliationStatus: ReconciliationStatus.PENDING,
-            reconciliationNote: 'Dang cho xac minh ket qua dang bai tu Buffer.',
+            reconciliationNote: 'Đang chờ xác nhận kết quả đăng từ Buffer.',
+            publishingAttemptId,
           },
         },
         {
-          new: true,
+          returnDocument: 'after',
         },
       )
-      .exec();
+      .lean().exec();
 
     if (!content) {
       throw new ConflictException(
-        'Bài viết không đủ điều kiện đăng hoặc đã được xử lý',
+        'Bài viết đã thay đổi hoặc có yêu cầu xuất bản khác đang xử lý.',
       );
     }
 
-    return content;
+    return { ...this.response(content), publishingAttemptId };
   }
 
   // 7. Xác nhận bài viết đã đăng thành công
@@ -161,14 +249,23 @@ export class ContentsService {
     if (!isValidObjectId(id)) {
       throw new BadRequestException('ID bài viết không hợp lệ');
     }
+    if (publishDto.publishingAttemptId &&
+        (!/^\d+_\d+$/.test(publishDto.facebookPostId) || !publishDto.bufferPostId ||
+         !publishDto.facebookPostUrl ||
+         new URL(publishDto.facebookPostUrl).pathname.replace(/\/$/, '') !== `/${publishDto.facebookPostId}`)) {
+      throw new BadRequestException('Thiếu bằng chứng Buffer và URL Facebook khớp với ID bài đăng.');
+    }
 
     const content = await this.contentModel
       .findOneAndUpdate(
         {
           _id: new Types.ObjectId(id),
           status: ContentStatus.PUBLISHING,
-          reconciliationStatus: ReconciliationStatus.PENDING,
-          facebookPostId: '',
+          reconciliationStatus: {
+            $in: [ReconciliationStatus.PENDING, ReconciliationStatus.NEEDS_MANUAL_REVIEW],
+          },
+          publishingAttemptId: publishDto.publishingAttemptId ?? null,
+          facebookPostId: { $in: ['', null] },
           publishedAt: null,
         },
         {
@@ -185,10 +282,10 @@ export class ContentsService {
 
         },
         {
-          new: true,
+          returnDocument: 'after',
         },
       )
-      .exec();
+      .lean().exec();
 
     if (!content) {
       throw new ConflictException(
@@ -196,7 +293,7 @@ export class ContentsService {
       );
     }
 
-    return content;
+    return this.response(content);
   }
 
   async markNeedsManualReview(
@@ -212,7 +309,8 @@ export class ContentsService {
         _id: new Types.ObjectId(id),
         status: ContentStatus.PUBLISHING,
         reconciliationStatus: ReconciliationStatus.PENDING,
-        facebookPostId: '',
+        publishingAttemptId: dto.publishingAttemptId ?? null,
+        facebookPostId: { $in: ['', null] },
         publishedAt: null,
       },
       {
@@ -220,10 +318,11 @@ export class ContentsService {
           reconciliationStatus:
             ReconciliationStatus.NEEDS_MANUAL_REVIEW,
           reconciliationNote: dto.reconciliationNote,
+          ...(dto.bufferPostId ? { bufferPostId: dto.bufferPostId } : {}),
         },
       },
-      { new: true },
-    ).exec();
+      { returnDocument: 'after' },
+    ).lean().exec();
 
     if (!content) {
       throw new ConflictException(
@@ -231,6 +330,6 @@ export class ContentsService {
       );
     }
 
-    return content;
+    return this.response(content);
   }
 }

@@ -2,10 +2,9 @@
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { PublicationTrendPoint } from "@/types/dashboard";
-import { Badge } from "@/components/ui/badge";
 
 export function TrendChart({ data }: { data: PublicationTrendPoint[] }) {
-  const maxPosts = Math.max(...data.map((d) => d.posts), 30);
+  const maxPosts = Math.max(...data.map((d) => d.posts), 1);
 
   return (
     <Card className="col-span-1 lg:col-span-2 shadow-sm">
@@ -14,17 +13,11 @@ export function TrendChart({ data }: { data: PublicationTrendPoint[] }) {
           <div>
             <div className="flex items-center gap-2">
               <CardTitle className="text-base font-semibold">
-                Tần Suất Xuất Bản & Thẩm Định Tuần Qua
+                Bài tạo trong bảy ngày
               </CardTitle>
-              <Badge
-                variant="outline"
-                className="text-[10px] font-normal border-slate-300 dark:border-slate-700 text-muted-foreground bg-muted/30"
-              >
-                Dữ liệu mô phỏng
-              </Badge>
             </div>
             <CardDescription className="text-xs text-muted-foreground mt-1">
-              Thống kê lượng bài viết dự kiến tạo bởi n8n và tỷ lệ bác sĩ phê duyệt theo ngày
+              Nhóm theo ngày tạo tại Việt Nam và trạng thái bài hiện tại.
             </CardDescription>
           </div>
           <div className="flex items-center gap-3 text-xs">
@@ -34,11 +27,11 @@ export function TrendChart({ data }: { data: PublicationTrendPoint[] }) {
             </span>
             <span className="flex items-center gap-1.5 font-medium text-muted-foreground">
               <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" />
-              Đạt y khoa
+              Đã duyệt biên tập
             </span>
             <span className="flex items-center gap-1.5 font-medium text-muted-foreground">
               <span className="w-2.5 h-2.5 rounded-sm bg-rose-400" />
-              Cần sửa lại
+              Bị từ chối
             </span>
           </div>
         </div>
@@ -94,12 +87,6 @@ export function TrendChart({ data }: { data: PublicationTrendPoint[] }) {
           })}
         </div>
 
-        <div className="mt-4 flex items-center justify-between text-xs text-muted-foreground">
-          <span>Trung bình kế hoạch: 18 bài viết / ngày</span>
-          <span className="text-emerald-600 dark:text-emerald-400 font-medium">
-            (Dữ liệu dự kiến điều phối)
-          </span>
-        </div>
       </CardContent>
     </Card>
   );

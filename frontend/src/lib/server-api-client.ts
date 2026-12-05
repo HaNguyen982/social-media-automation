@@ -13,7 +13,13 @@ export const SENSITIVE_ENDPOINTS = [
   "claim-publishing",
   "publish",
   "mark-manual-review",
+  "publishing-logs",
+  "run-due",
 ] as const;
+
+export function isAdminReadEndpoint(path: string): boolean {
+  return /^(?:contents|schedules|knowledge|media|publishing-history)(?:\/|$)/i.test(path);
+}
 
 export function isSensitiveEndpoint(path: string): boolean {
   const normalized = path.toLowerCase().replace(/^\/+|\/+$/g, "");
@@ -126,6 +132,7 @@ export async function serverRequest<T>(
       headers: requestHeaders,
       body: body ? JSON.stringify(body) : undefined,
       cache: "no-store",
+      redirect: "error",
     });
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? err.message : String(err);
@@ -138,11 +145,12 @@ export async function serverRequest<T>(
   }
 
   if (!response.ok) {
+    const text = await response.text();
     let errorData: unknown;
     try {
-      errorData = await response.json();
+      errorData = JSON.parse(text);
     } catch {
-      errorData = await response.text();
+      errorData = null;
     }
     throw new ServerApiError(
       response.status,

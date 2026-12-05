@@ -1,47 +1,23 @@
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
-import { Settings, ArrowLeft } from "lucide-react";
-import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import { requireAdminPage } from "@/lib/admin-page";
+import { getInternalApiKey, serverRequest } from "@/lib/server-api-client";
 
-export default function SettingsPage() {
-  return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between pb-2 border-b border-border/60">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-            <Settings className="w-5 h-5 text-primary" />
-            Cài Đặt Hệ Thống
-          </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-            Cấu hình kết nối NestJS Backend API, n8n webhook, mô hình Ollama và chính sách kiểm duyệt
-          </p>
-        </div>
-        <Link href="/">
-          <Button variant="outline" size="sm" className="text-xs gap-1.5">
-            <ArrowLeft className="w-3.5 h-3.5" />
-            Về Dashboard
-          </Button>
-        </Link>
-      </div>
+export const dynamic = "force-dynamic";
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base font-semibold">
-            Trang Cài Đặt Hệ Thống (Settings)
-          </CardTitle>
-          <CardDescription className="text-xs text-muted-foreground">
-            Quản trị URL API (`NEXT_PUBLIC_API_URL`), lựa chọn chế độ Dữ liệu mẫu (Mock mode) / Trực tuyến (Live API), cấu hình bộ lọc an toàn y khoa.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="p-8 text-center border border-dashed rounded-lg bg-muted/20">
-            <Settings className="w-8 h-8 text-muted-foreground mx-auto mb-2" />
-            <p className="text-sm font-medium text-foreground">
-              Module: Cấu hình hệ thống & Kết nối API
-            </p>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-  );
+export default async function SettingsPage() {
+  await requireAdminPage("/settings");
+  const backendOnline = await serverRequest("/health").then(() => true, () => false);
+  const statuses = [
+    ["Backend", backendOnline ? "Phản hồi health" : "Không đọc được health"],
+    ["Kết nối ghi Backend", getInternalApiKey() ? "Đã cấu hình khóa nội bộ" : "Chưa cấu hình khóa nội bộ"],
+    ["Theo dõi workflow n8n", process.env.N8N_READ_API_KEY && process.env.N8N_INTERNAL_URL ? "Đã cấu hình truy vấn" : "Chưa cấu hình truy vấn"],
+    ["Nguồn tri thức trong WF01", process.env.N8N_WF01_KNOWLEDGE_ENABLED === "true" ? "Đã bật ở Frontend" : "Chưa bật ở Frontend"],
+  ];
+  return <main className="space-y-5">
+    <h1 className="text-2xl font-semibold">Cài đặt hệ thống</h1>
+    <dl className="divide-y rounded-lg border">
+      {statuses.map(([name, status]) => <div className="flex flex-wrap justify-between gap-2 p-4 text-sm" key={name}>
+        <dt className="font-medium">{name}</dt><dd>{status}</dd>
+      </div>)}
+    </dl>
+  </main>;
 }

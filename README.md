@@ -20,12 +20,15 @@
 
 ## Quy trình
 
-1. WF01: Tạo nội dung bằng AI.
-2. WF02: Người dùng kiểm duyệt nội dung.
-3. WF03: Gửi bài đã duyệt lên Buffer và Facebook.
-4. Backend ghi nhận kết quả đăng bài.
+1. WF01 sinh bài nháp và lưu đánh giá AI, có thể dùng tri thức đã đối chiếu nguồn.
+2. Biên tập viên dùng Frontend hoặc WF02. Reviewer đủ thẩm quyền xác minh y khoa trên đúng phiên bản.
+3. WF03 candidate ghi kết quả mô phỏng khi bài đủ điều kiện. WF04 xử lý job tạo bài và mô phỏng theo lịch.
+4. Video được render cục bộ, duyệt riêng trước khi mô phỏng. Nhật ký xuất bản và đối soát đọc từ Backend.
 
 ## Trạng thái
 
-Đã kiểm thử đăng thành công một bài Facebook qua Buffer.
-Workflow đăng tự động theo lịch chưa được kiểm thử hoàn chỉnh.
+Đăng Facebook qua Buffer được báo cáo thành công ở môi trường trước. Trạng thái, phiên bản nhánh và các cổng vận hành hiện tại nằm trong [PROGRESS.md](PROGRESS.md).
+
+- [Hướng dẫn demo và bàn giao MVP](docs/PHASE_09_ACCEPTANCE.md)
+- [Chuẩn bị Docker Compose, VPS và phục hồi](docs/PHASE_08_DEPLOYMENT.md)
+- [Đồng bộ draft WF03 có kiểm soát](docs/PHASE_03_1_WORKFLOW_SYNC.md)

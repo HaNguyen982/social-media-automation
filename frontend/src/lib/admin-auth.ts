@@ -293,6 +293,17 @@ export function verifyCsrfOrigin(request: NextRequest): {
   reason?: string;
 } {
   const origin = request.headers.get("origin");
+  const configuredOrigin = process.env.ADMIN_PUBLIC_ORIGIN?.trim();
+  if (configuredOrigin) {
+    try {
+      const supplied = origin ?? request.headers.get("referer") ?? "";
+      return new URL(supplied).origin === new URL(configuredOrigin).origin
+        ? { valid: true }
+        : { valid: false, reason: "Nguồn gửi không khớp địa chỉ quản trị đã cấu hình." };
+    } catch {
+      return { valid: false, reason: "Thiếu địa chỉ nguồn hợp lệ." };
+    }
+  }
   const host = request.headers.get("host"); // e.g. "localhost:3000"
   const nextOrigin = request.nextUrl.origin; // e.g. "http://localhost:3000"
 

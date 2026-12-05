@@ -1,0 +1,24 @@
+services:
+  frontend:
+    environment:
+      ADMIN_PUBLIC_ORIGIN: "https://${MVP_PUBLIC_DOMAIN:?Set MVP_PUBLIC_DOMAIN}"
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      MVP_PUBLIC_DOMAIN: ${MVP_PUBLIC_DOMAIN:?Set MVP_PUBLIC_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      frontend:
+        condition: service_healthy
+    networks: [app]
+
+volumes:
+  caddy_data:
+  caddy_config:

@@ -15,8 +15,14 @@ export class PublishingLogsService {
     private readonly publishingLogModel: Model<PublishingLogDocument>,
   ) {}
 
+  history(mode?: string) {
+    const filter = mode === 'LIVE' || mode === 'SIMULATION' ? { publishingMode: mode } : {};
+    return this.publishingLogModel.find(filter).sort({ loggedAt: -1 }).limit(100).lean().exec();
+  }
+
   async create(data: {
     contentId: string;
+    mediaId?: string;
     logStatus: 'SIMULATED' | 'SUCCESS' | 'FAILED';
     logMessage: string;
     publishingMode: 'SIMULATION' | 'LIVE';
@@ -54,6 +60,7 @@ export class PublishingLogsService {
     // 2. Tạo bản ghi MongoDB
     const log = new this.publishingLogModel({
       contentId: data.contentId,
+      mediaId: data.mediaId,
       logStatus: data.logStatus,
       logMessage: data.logMessage,
       publishingMode: data.publishingMode,

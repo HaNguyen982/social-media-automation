@@ -1,0 +1,224 @@
+{
+  "name": "WF05 - Muse Content Generation PoC",
+  "nodes": [
+    {
+      "id": "f6daf23f-5c73-478d-94fb-a9455a1edc1c",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "58f911be-0878-438d-9cb7-d4587e026620",
+      "name": "Define synthetic test job",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "0b9b7568-4e32-442e-ab89-c76f97a1ed39",
+              "name": "type",
+              "value": "ARTICLE",
+              "type": "string"
+            },
+            {
+              "id": "7550b2ba-e3ca-480a-aee3-42dd3652c26c",
+              "name": "topic",
+              "value": "Chăm sóc sức khỏe: nội dung thử nghiệm không điều trị",
+              "type": "string"
+            },
+            {
+              "id": "657c8f72-1dc3-4ecb-a29e-633b3ec1f452",
+              "name": "prompt",
+              "value": "Viết bài tiếng Việt mang tính giáo dục, thận trọng, không chẩn đoán hoặc hướng dẫn điều trị. Chỉ dùng nội dung và nguồn được cung cấp.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a23f2b17-6a18-4eb2-8d68-3d337f7e0fe1",
+      "name": "Create Muse job",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend:3000/api/muse/jobs",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ type: $json.type, topic: $json.topic, prompt: $json.prompt }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "1a51ec5c-e084-4342-8747-5800366c5a98",
+      "name": "Wait for Muse agent",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        740,
+        0
+      ],
+      "parameters": {
+        "amount": 60,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "04dd7d1f-a2ca-46bb-bd91-cfaef9543ba3",
+      "name": "Check job outcome",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        980,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'http://backend:3000/api/muse/jobs/' + $json.jobId }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "e61972bf-1404-4e6d-94c1-935449b47690",
+      "name": "Record PoC outcome",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1240,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fbef9406-9e95-4fc4-9ac7-5e54e44426b9",
+              "name": "pocOutcome",
+              "value": "={{ $json.status }}",
+              "type": "string"
+            },
+            {
+              "id": "ccac99ce-099b-4373-9db9-197009ddcdd1",
+              "name": "jobId",
+              "value": "={{ $json.jobId }}",
+              "type": "string"
+            },
+            {
+              "id": "baa42f3d-43e8-48bf-8abb-44f1af5a3e6a",
+              "name": "expectedOutput",
+              "value": "={{ $json.expectedOutput }}",
+              "type": "string"
+            },
+            {
+              "id": "c390c419-329a-47b5-bc52-4e933886cbcd",
+              "name": "result",
+              "value": "={{ $json.result || {} }}",
+              "type": "object"
+            },
+            {
+              "id": "f281a4e8-3575-483a-8fef-5fd5615cf2bb",
+              "name": "media",
+              "value": "={{ $json.media || {} }}",
+              "type": "object"
+            },
+            {
+              "id": "70b35c44-c2f8-45d9-830c-3b8238fd3e6d",
+              "name": "error",
+              "value": "={{ $json.error || {} }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Define synthetic test job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Define synthetic test job": {
+      "main": [
+        [
+          {
+            "node": "Create Muse job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Muse job": {
+      "main": [
+        [
+          {
+            "node": "Wait for Muse agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for Muse agent": {
+      "main": [
+        [
+          {
+            "node": "Check job outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check job outcome": {
+      "main": [
+        [
+          {
+            "node": "Record PoC outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}
