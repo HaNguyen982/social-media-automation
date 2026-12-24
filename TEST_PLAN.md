@@ -1,5 +1,18 @@
 # Kế hoạch kiểm thử và nghiệm thu
 
+## Ngân sách và thứ tự MVP
+
+Ngân sách tổng là **20 giờ**, gồm bốn session, mỗi session năm giờ. MVP có đúng hai đầu ra: (1) một bài viết với ảnh AI; (2) một video dọc ngắn. Không thêm đầu ra riêng chỉ có văn bản.
+
+| Session | Phạm vi | Trạng thái |
+| --- | --- | --- |
+| 1 | Video PoC và repository audit | Hoàn tất: C6.5, C6.6, C6.7 PASS; C7.1 audit hoàn tất. Bằng chứng và giới hạn ở [PROGRESS.md](PROGRESS.md#session-1--video-poc-và-repository-audit-2026-12-24). |
+| 2 | Gemini Standard/Advanced, RAG tối thiểu dùng MongoDB, Cloudflare FLUX, tích hợp bài viết với ảnh | Chưa chạy |
+| 3 | Tích hợp video dọc ba cảnh, TTS, Whisper, ASS, FFmpeg; E2E cô lập n8n WF01–WF04 | Chưa chạy |
+| 4 | Thử triển khai VPS, bảo mật, backup, acceptance tests và demo | Chưa chạy |
+
+Session 1 dùng các tiêu chí C6.5–C6.7: đầu ra FFmpeg/MP4 đúng codec và thông số, cảnh/chuyển cảnh, TTS, ASR/alignment, phụ đề ASS và kiểm tra hình thủ công. Kết quả đã ghi trong PROGRESS.md; ảnh nguồn giống nhau ở cả ba cảnh, ảnh AI khác nhau, tích hợp container và tài nguyên VPS vẫn chưa xác minh. Docker đang chạy chỉ là báo cáo operator, không được tính là runtime verification độc lập. Publishing simulation-only; medical verification, editorial review và media review vẫn tách biệt. Bản ghi gửi có kết quả không rõ phải giữ để reconciliation. Muse deferred.
+
 ## Môi trường và cách ghi kết quả
 
 Unit test dùng mô hình/service giả lập. Integration và E2E dùng MongoDB, n8n, biến môi trường và volume riêng, credential thử hoặc provider stub. Giữ lịch/thực thi tự động ngoài môi trường thử ở trạng thái hiện có. Chạy WF03 SIMULATION sau khi xác nhận mode và đích ghi log. Dùng stub thay HTTP Buffer cho nhánh REAL trong môi trường cô lập để kiểm chứng atomic claim và callback. Chỉ test đăng thật trên Fanpage được cho phép riêng, sau khi các ca chống trùng PASS.

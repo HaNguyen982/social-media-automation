@@ -232,3 +232,34 @@ Backend bind-host diff sau đó đã được kiểm chứng qua WF01/WF04 n8n f
 - **Muse-reported:** personal custom HTTP connectors, secure Bearer credentials, authenticated JSON POST; multipart và cron credential reuse chưa verify; hostname đăng ký giới hạn theo operator report.
 - **Tests:** Compose two-network/ports/volumes/security static test 1/1 PASS; gateway allowlist test 1/1 PASS (bao gồm publish paths bị 404); Muse auth integration trên MongoDB fixture 7/7 PASS, thiếu/sai Bearer bị 401. Runtime PASS không suy ra từ static tests.
 - **Next:** operator chạy duy nhất lệnh recreate gateway `--no-deps --force-recreate`; cung cấp state/binding/loopback HTTP result để xác minh. Không động tới Backend/MongoDB hay production stacks.
+
+## Session 1 — video PoC và repository audit (2026-12-24)
+
+### C6.5–C6.7 — video PoC
+
+- **C6.5 PASS:** FFmpeg tạo chuyển động zoompan mượt, H.264/AAC, 1080x1920, 30fps.
+- **C6.6 PASS:** ba cảnh có zoom in/out và pan, nối bằng hai crossfade 0.5 giây. Cả ba cảnh dùng cùng một ảnh nguồn; ảnh AI riêng cho từng cảnh chưa được kiểm chứng.
+- **C6.7 PASS:** Gemini 3.8 Flash TTS tạo lời đọc tiếng Việt sạch, giọng Kore, một request, thời lượng 15.811667 giây.
+- ASR dùng Faster Whisper multilingual base, CPU INT8, bốn threads. Đã giải mã bằng FFmpeg thành NumPy float32 16kHz để tránh lỗi tương thích PyAV quan sát được. Phiên bản đã thử: faster-whisper 1.2.1, av 19.1.0, numpy 2.5.5, ctranslate2 4.9.4. ASR mất 1.32 giây, peak RSS khoảng 400 MiB.
+- Alignment transcript đạt 90.32% trên 62 tokens: sáu substitution, không insertion/deletion. Giữ nguyên văn bản narration gốc và dùng timestamp ASR. ASS: 1080x1920, DejaVu Sans Bold, size 60, margins L90/R150/V470.
+- MP4 cuối: H.264/AAC, 1080x1920, 30fps, 15.812 giây, 5,879,110 bytes. Manual visual acceptance 7/7 PASS. Artefact và PoC ở `~/sma-c67-test/`, không đưa media, model weights hay môi trường Python vào repository.
+- **Chưa xác minh:** ảnh AI khác nhau cho từng cảnh, tích hợp trong container và mức dùng tài nguyên VPS.
+
+### C7.1 — repository audit
+
+- **Source evidence:** repository có luồng bài, review/medical verification, lịch, knowledge, media/video và dashboard; Backend sở hữu eligibility/claim, publishing mặc định có SIMULATION gate. Đây là kết luận từ source đã audit, không chứng minh runtime đang chạy phiên bản đó.
+- **Workflow export evidence:** WF01–WF05 có export trong repository; WF03 export đã được rà cho guard SIMULATION và WF05 Muse vẫn inactive export. Export không chứng minh workflow runtime, credential mapping hay trạng thái activation hiện tại.
+- **Fixture evidence:** các regression và E2E cô lập đã nêu trong các checkpoint trước kiểm tra MongoDB/n8n/provider stub, trong đó có WF01/WF04 và WF03 SIMULATION. Fixture PASS không chứng minh production hoặc deployment runtime.
+- **Runtime evidence:** Docker services được operator báo là đang chạy; đây là báo cáo operator, không phải xác minh độc lập. Không có runtime Docker/workflow mới được kiểm tra ở Session 1. WF02 E2E vẫn BLOCKED tại form-waiting như checkpoint trước; VPS, container integration và live publishing chưa nghiệm thu.
+- Codex sandbox loopback failure được xử lý bằng Ubuntu AppArmor Bubblewrap profile. Global user namespace restriction vẫn bật.
+
+### Phạm vi MVP và checkpoint tiếp theo
+
+Ngân sách MVP giữ nguyên 20 giờ: bốn session, mỗi session năm giờ. Chính xác hai đầu ra: (1) một bài viết kèm ảnh AI; (2) một video dọc ngắn. Không có đầu ra riêng dạng văn bản.
+
+- Session 1: video PoC và repository audit — hoàn tất theo checkpoint này.
+- Session 2: Gemini Standard/Advanced, RAG tối thiểu dựa MongoDB, Cloudflare FLUX, tích hợp bài viết với ảnh.
+- Session 3: tích hợp video dọc ba cảnh, TTS, Whisper, ASS, FFmpeg; E2E cô lập n8n WF01–WF04.
+- Session 4: thử triển khai VPS, bảo mật, backup, acceptance tests và demo.
+
+Publishing vẫn simulation-only. Giữ medical verification, editorial review và media review là ba quyết định riêng; không bịa verification, citation hay trạng thái PUBLISHED. Giữ bản ghi publishing chưa rõ kết quả để reconciliation. Muse tiếp tục deferred. `scripts/test_mvp_n8n.py` được giữ nguyên, không chạy; SHA-256 `9e3b80cc89437b32fe8150929c509113b33900489e49f5dfa1737cd8ee9a3f5f`. Không sửa source, workflow export, Docker config hay database; không gọi AI API ngoài; không commit/push.
