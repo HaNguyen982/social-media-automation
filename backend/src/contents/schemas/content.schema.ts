@@ -37,6 +37,17 @@ export class MedicalReview {
 export const MedicalReviewSchema =
   SchemaFactory.createForClass(MedicalReview);
 
+@Schema({ _id: false })
+export class GenerationMetadata {
+  @Prop({ type: { provider: String, model: String, tier: String, usage: { promptTokens: Number, completionTokens: Number, totalTokens: Number } }, _id: false })
+  text!: { provider: string; model: string; tier: string; usage?: { promptTokens?: number; completionTokens?: number; totalTokens?: number } };
+  @Prop({ type: { provider: String, model: String, mimeType: String, generatedAt: Date }, _id: false })
+  image!: { provider: string; model: string; mimeType: string; generatedAt: Date };
+  @Prop({ type: [{ _id: false, id: String, revision: String, sourceUrls: [String], similarity: Number }], default: undefined })
+  grounding?: Array<{ id: string; revision: string; sourceUrls: string[]; similarity?: number }>;
+}
+export const GenerationMetadataSchema = SchemaFactory.createForClass(GenerationMetadata);
+
 export enum MedicalVerificationDecision {
   APPROVED = 'APPROVED',
   REJECTED = 'REJECTED',
@@ -89,6 +100,12 @@ export class Content {
 
   @Prop({ type: [{ _id: false, id: String, revision: String }], default: undefined })
   knowledgeRefs?: { id: string; revision: string }[];
+
+  @Prop({ type: GenerationMetadataSchema, default: undefined })
+  generationMetadata?: GenerationMetadata;
+
+  @Prop({ type: { storageKey: String, mimeType: String, byteSize: Number, width: Number, height: Number, sha256: String, provider: String, model: String, generatedAt: Date }, default: undefined, _id: false })
+  generatedImage?: { storageKey: string; mimeType: string; byteSize: number; width: number; height: number; sha256: string; provider: string; model: string; generatedAt: Date };
 
   @Prop({
     type: String,

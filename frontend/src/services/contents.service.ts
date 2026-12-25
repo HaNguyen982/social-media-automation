@@ -7,7 +7,9 @@ import {
   PublishContentInput,
   MedicalVerificationInput,
   TriggerWF03PublishResponse,
+  GenerateArticleInput,
 } from "@/types/content";
+import { mvpApi } from "@/lib/mvp-api";
 import { MOCK_CONTENTS } from "@/data/mock/mock-contents";
 
 // In-memory cache for mock state mutations only used when NEXT_PUBLIC_USE_MOCK is explicitly true
@@ -34,6 +36,11 @@ export interface ContentFetchResult {
 }
 
 export const contentsService = {
+  async generateArticle(input: GenerateArticleInput): Promise<ContentItem> {
+    if (isMockMode()) throw new Error("Tạo bài bằng AI cần kết nối Backend thật; dữ liệu mô phỏng không được dùng.");
+    return mvpApi<ContentItem>("contents/generate-article", "POST", input);
+  },
+
   /**
    * Get all content items, with optional status filter.
    * If USE_MOCK is false, calls the real NestJS API.

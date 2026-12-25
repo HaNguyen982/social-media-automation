@@ -7,7 +7,7 @@ Ngân sách tổng là **20 giờ**, gồm bốn session, mỗi session năm gi�
 | Session | Phạm vi | Trạng thái |
 | --- | --- | --- |
 | 1 | Video PoC và repository audit | Hoàn tất: C6.5, C6.6, C6.7 PASS; C7.1 audit hoàn tất. Bằng chứng và giới hạn ở [PROGRESS.md](PROGRESS.md#session-1--video-poc-và-repository-audit-2026-12-24). |
-| 2 | Gemini Standard/Advanced, RAG tối thiểu dùng MongoDB, Cloudflare FLUX, tích hợp bài viết với ảnh | Chưa chạy |
+| 2 | Gemini Standard/Advanced, RAG tối thiểu dùng MongoDB, Cloudflare FLUX, tích hợp bài viết với ảnh | MVP article path accepted with limitations; Advanced BLOCKED (xem Session 2 dưới đây và PROGRESS.md) |
 | 3 | Tích hợp video dọc ba cảnh, TTS, Whisper, ASS, FFmpeg; E2E cô lập n8n WF01–WF04 | Chưa chạy |
 | 4 | Thử triển khai VPS, bảo mật, backup, acceptance tests và demo | Chưa chạy |
 
@@ -18,6 +18,40 @@ Session 1 dùng các tiêu chí C6.5–C6.7: đầu ra FFmpeg/MP4 đúng codec v
 Unit test dùng mô hình/service giả lập. Integration và E2E dùng MongoDB, n8n, biến môi trường và volume riêng, credential thử hoặc provider stub. Giữ lịch/thực thi tự động ngoài môi trường thử ở trạng thái hiện có. Chạy WF03 SIMULATION sau khi xác nhận mode và đích ghi log. Dùng stub thay HTTP Buffer cho nhánh REAL trong môi trường cô lập để kiểm chứng atomic claim và callback. Chỉ test đăng thật trên Fanpage được cho phép riêng, sau khi các ca chống trùng PASS.
 
 Ghi ID, requirement, build/export, giờ, môi trường, dữ liệu fixture, kết quả PASS/FAIL, thời gian chạy và trace/HTTP/DB state đã lọc. NOT RUN dành cho ca chưa thực hiện. BLOCKED phải có lý do và điều kiện mở khóa. Phase 00 ghi riêng các probe chỉ đọc tại [PROGRESS.md](PROGRESS.md).
+
+## Session 2 — runtime quality và article generation
+
+| ID | Ca | Kết quả yêu cầu |
+|---|---|---|
+| S2-P01 | Gemini Standard/Advanced, HTTP 503/429, timeout, 401/403 | Chọn đúng model đã yêu cầu; trả mã và thông báo an toàn; không retry/fallback |
+| S2-R01 | Source-verified knowledge chưa index / index cũ | Chỉ mục qua API có auth; UI hiển thị model, dimensions, indexedAt và stale revision; không trả vector |
+| S2-R02 | Không có verified knowledge / không có index / similarity dưới ngưỡng | Lý do riêng; threshold giữ nguyên; không gọi generator khi không có context |
+| S2-A01 | Bài dưới 70 từ; dùng thuật ngữ dinh dưỡng chung; sao chép nguyên văn hoặc thêm filler vào đoạn sao chép | Bài ngắn và sao chép có thông báo riêng; diagnostics gồm wordCount, longestCopiedSequence, ngramOverlapRatio, rejectionReason; bài hợp lệ qua; mọi từ chối trước FLUX và lưu content |
+| S2-I01 | Bài dinh dưỡng có prompt ảnh grounded | Prompt tiếng Anh đi từ cùng Gemini result sang FLUX; không yêu cầu semantic image verification |
+| S2-F01 | Dark Mode, lỗi API, double submit | Lỗi đọc được, tình trạng lỗi phân biệt; một submit đang chạy chỉ có một request |
+
+Local regression baseline trước follow-up originality: backend Jest 10 suites PASS, 74 passed/28 skipped; backend build PASS; backend lint exit 0 với ba warning sẵn có ở fixture/test WF03. Frontend `node --test test/*.test.cjs` PASS (2 test files), production build PASS, ESLint PASS, `git diff --check` PASS. Live Gemini/FLUX, runtime DB indexing, human visual quality và acceptance UI thật: NOT RUN theo ràng buộc session.
+
+### S2-A01 originality heuristic
+
+- Normalize Unicode bằng lowercase tiếng Việt, canonical decomposition, bỏ dấu kết hợp, và quy `đ/Đ` về `d`; token hóa bằng Unicode letters/numbers. Validator so chuỗi từ liên tiếp, không so tập từ riêng lẻ.
+- Từ chối nếu output dưới 70 từ; hoặc nếu có chuỗi liên tiếp trùng nguồn từ 18 từ; hoặc ít nhất 35% tập 5-gram nguồn trùng và có tối thiểu 12 5-gram trùng. Tỷ lệ là số 5-gram nguồn duy nhất trùng chia số 5-gram nguồn duy nhất, lấy mức cao nhất trong các summary.
+- Diagnostics chỉ gồm số từ, độ dài chuỗi trùng dài nhất, tỷ lệ trùng n-gram và mã lý do. Log từ chối chỉ chứa các trường này cùng event name; không ghi nội dung, prompt, summary, response hay credential.
+- Đây là heuristic đối chiếu văn bản, không phải phát hiện đạo văn ngữ nghĩa hay xác minh y khoa. Có thể bỏ sót diễn đạt lại sát nghĩa, và nguồn rất ngắn/thuật ngữ chuyên ngành có thể ảnh hưởng tỷ lệ n-gram. Ngưỡng cần được hiệu chỉnh bằng tập bài thực tế đã được phép dùng; không thay thế biên tập hoặc review y khoa.
+- Follow-up regression run: backend `npm test -- --runInBand` PASS (10 suites passed, 1 skipped; 79 passed, 28 skipped); backend build PASS; lint exit 0 with three pre-existing WF03 fixture/test warnings; `git diff --check` PASS. Live AI and runtime services NOT RUN.
+
+Runtime acceptance phải chạy riêng trong môi trường đã được operator cho phép: (1) đăng nhập UI, xác nhận một source đã review nhưng chưa index, bấm lập chỉ mục, kiểm model/dimensions/time và xác nhận API/UI không lộ vector; (2) gửi RAG khi không có index, rồi gửi khi index có nhưng similarity thấp, xác nhận hai thông báo riêng; (3) gửi Standard và Advanced tách biệt, kiểm response tier/model, xác nhận 503/429/timeout/auth hiện actionable và không có request lặp/fallback; (4) tạo bài dinh dưỡng, kiểm nội dung có mở/body/kết, nguồn grounding và ảnh liên quan món ăn; (5) xác nhận bài ở PENDING_REVIEW, không có medical verification hoặc publish; (6) thử một output ngắn/copy trong fixture harness (không ép provider trả output xấu) và xác nhận 422, không lưu content/image. Ghi request IDs và kết quả đã lọc, không lưu credential.
+
+### Session 2 runtime acceptance results
+
+- Gemini Standard `gemini-3.5-flash-lite`: live article generation PASS. Gemini Advanced `gemini-3.8-flash`: BLOCKED after a prior HTTP 503 and latest runtime timeout. Exact upstream root cause is unconfirmed; there is no automatic retry or fallback. No new article was created after the Advanced timeout.
+- Gemini embeddings `gemini-embedding-2`: runtime MongoDB indexing PASS at 3072 dimensions. Runtime RAG threshold confirmed at `0.75`. Retrieval checks PASS: nutrition `0.8527546525`, traditional medicine `0.8730892554`, unrelated automotive query `NO_RELEVANT_RESULTS`. Only two indexed entries were in the corpus.
+- Cloudflare FLUX.1 Schnell live image generation PASS. A Standard article and relevant food illustration were generated through the frontend. Earlier irrelevant-image and near-copy article issues improved through structured `imagePrompt` and originality validation.
+- The successful article predates the final threshold adjustment. Retrieval was tested separately at 0.75; no end-to-end article generation at 0.75 is claimed. Session 2 MVP article path is accepted with these limitations; Advanced remains blocked.
+- Originality validator: minimum 70 words; reject a consecutive copied sequence of at least 18 words; reject 5-gram overlap of at least 35% when at least 12 n-grams match. It is a heuristic and does not provide medical verification.
+- Backend tests: 79 passed, 28 skipped; 10 suites passed, 1 skipped. Backend build PASS. Lint exit 0 with three pre-existing warnings. Frontend build, lint and two test files PASS as previously reported. Docker backend/frontend rebuilt and healthy. These results were reported/verified during acceptance and are not rerun in this documentation-only closeout.
+- After backend recreation, the user verified all six persistence and review checks: article, image and body persisted; editorial status `PENDING_REVIEW`; medical status not verified. No real publishing occurred. WF04 was imported but not activated for testing.
+- Next session: integrate short video generation and n8n workflows.
 
 ## Unit và integration
 

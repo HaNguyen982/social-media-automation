@@ -9,7 +9,9 @@ import {
   Query,
   Req,
   UseGuards,
+  Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
 
 import { ContentsService } from './contents.service';
 
@@ -27,12 +29,27 @@ import {
 import { InternalApiKeyGuard } from '../auth/internal-api-key.guard';
 import { MedicalReviewerGuard } from '../auth/medical-reviewer.guard';
 import type { MedicalReviewerRequest } from '../auth/medical-reviewer.guard';
+import { ArticleGenerationService } from './article-generation.service';
+import { GenerateArticleDto } from './dto/generate-article.dto';
 
 @Controller('api/contents')
 export class ContentsController {
   constructor(
     private readonly contentsService: ContentsService,
+    private readonly articleGeneration: ArticleGenerationService,
   ) { }
+
+  @UseGuards(InternalApiKeyGuard)
+  @Post('generate-article')
+  generateArticle(@Body() dto: GenerateArticleDto) { return this.articleGeneration.generate(dto); }
+
+  @UseGuards(InternalApiKeyGuard)
+  @Get(':id/image')
+  async image(@Param('id') id: string, @Res() response: Response) {
+    const artifact = await this.articleGeneration.imageArtifact(id);
+    response.set({ 'Content-Type': artifact.mimeType, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+    response.end(artifact.buffer);
+  }
 
   @UseGuards(InternalApiKeyGuard)
   @Post()

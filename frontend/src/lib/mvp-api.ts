@@ -1,3 +1,7 @@
+export class MvpApiError extends Error {
+  constructor(message: string, readonly status: number, readonly code?: string) { super(message); this.name = "MvpApiError"; }
+}
+
 export async function mvpApi<T>(path: string, method = "GET", body?: unknown, headers?: Record<string, string>): Promise<T> {
   const response = await fetch(`/api/backend/${path}`, {
     method,
@@ -8,7 +12,8 @@ export async function mvpApi<T>(path: string, method = "GET", body?: unknown, he
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
     const message = payload?.message;
-    throw new Error(Array.isArray(message) ? message.join(" · ") : message || `API trả HTTP ${response.status}`);
+    throw new MvpApiError(Array.isArray(message) ? message.join(" · ") : message || `API trả HTTP ${response.status}`, response.status,
+      typeof payload?.code === "string" ? payload.code : undefined);
   }
   return payload as T;
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import {
   ContentItem,
   ContentStatus,
@@ -58,6 +59,25 @@ import {
 interface PostsManagerProps {
   initialPosts?: ContentItem[];
   initialError?: string | null;
+}
+
+function ContentImagePreview({ post, compact = false }: { post: ContentItem; compact?: boolean }) {
+  const [failed, setFailed] = useState(false);
+  const image = post.generatedImage;
+  if (!image) return compact
+    ? <span title="Bài viết cũ chưa có ảnh" aria-label="Bài viết cũ chưa có ảnh" className="flex h-12 w-16 shrink-0 items-center justify-center rounded border bg-muted/20 text-muted-foreground"><FileText className="h-4 w-4" /></span>
+    : <p className="rounded border bg-muted/20 p-3 text-xs text-muted-foreground">Bài viết này chưa có ảnh đính kèm.</p>;
+  if (failed) return <p role="status" className="rounded border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-muted-foreground">Không tải được ảnh đính kèm.</p>;
+  const size = compact ? 64 : Math.max(1, Math.min(image.width, 960));
+  return <Image
+    src={`/api/articles/${encodeURIComponent(post._id)}/image`}
+    alt={`Ảnh minh họa: ${post.title}`}
+    width={size}
+    height={compact ? 48 : Math.max(1, Math.round(size * image.height / image.width))}
+    unoptimized
+    onError={() => setFailed(true)}
+    className={compact ? "h-12 w-16 shrink-0 rounded border object-cover" : "max-h-[480px] w-full rounded-lg border object-contain"}
+  />;
 }
 
 export function PostsManager({
@@ -459,7 +479,9 @@ export function PostsManager({
                     <TableRow key={post._id} className="hover:bg-muted/30">
                       {/* Title & Mongo ID */}
                       <TableCell className="max-w-[320px]">
-                        <div className="flex flex-col">
+                        <div className="flex items-center gap-2">
+                          <ContentImagePreview post={post} compact />
+                          <div className="flex min-w-0 flex-col">
                           <span
                             className="font-medium text-xs sm:text-sm text-foreground hover:text-primary transition-colors cursor-pointer"
                             onClick={() => setSelectedPost(post)}
@@ -470,6 +492,7 @@ export function PostsManager({
                           <span className="font-mono text-[11px] text-muted-foreground flex items-center gap-1.5 mt-0.5">
                             <span className="text-slate-400">ID:</span> {post._id}
                           </span>
+                          </div>
                         </div>
                       </TableCell>
 
@@ -815,6 +838,19 @@ export function PostsManager({
                 {formatDate(selectedPost.createdAt)} ({formatRelativeTime(selectedPost.createdAt)})
               </DialogDescription>
             </DialogHeader>
+
+            <section className="space-y-2">
+              <ContentImagePreview post={selectedPost} />
+              {selectedPost.generationMetadata?.image && <p className="text-xs text-muted-foreground">
+                Ảnh AI · {selectedPost.generationMetadata.image.provider} · {selectedPost.generationMetadata.image.model}
+              </p>}
+              {selectedPost.generationMetadata?.grounding?.length ? <div className="rounded border bg-muted/20 p-3 text-xs">
+                <p className="mb-1 font-medium">Nguồn tri thức được ghi nhận</p>
+                <ul className="list-inside list-disc space-y-1">{selectedPost.generationMetadata.grounding.flatMap(row => row.sourceUrls).map((url, index) =>
+                  <li key={`${url}-${index}`}><a href={url} target="_blank" rel="noreferrer" className="break-all underline">{url}</a></li>)}</ul>
+                <p className="mt-2 text-muted-foreground">Đối chiếu nguồn không đồng nghĩa với phê duyệt hoặc xác minh y khoa.</p>
+              </div> : null}
+            </section>
 
             <PublishingStatus eligibility={selectedPost.publishingEligibility} />
 

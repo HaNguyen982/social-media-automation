@@ -7,7 +7,7 @@ type Entry = {
   title: string; summary: string; kind: string; tradition: string;
   sources: { title: string; url: string }[];
 };
-type Record = Entry & { _id: string; revision: string; sourcesVerifiedAt?: string };
+type Record = Entry & { _id: string; revision: string; sourcesVerifiedAt?: string; indexStatus?: { state: "UNVERIFIED" | "NOT_INDEXED" | "STALE" | "INDEXED"; model?: string; dimensions?: number; indexedAt?: string } };
 const initial: Entry = { title: "", summary: "", kind: "DISEASE", tradition: "WESTERN", sources: [{ title: "", url: "" }] };
 const field = "rounded border bg-background p-2 text-sm";
 
@@ -92,6 +92,7 @@ export default function KnowledgePage() {
       <p className="text-sm text-muted-foreground">{row.kind === "DISEASE" ? "Bệnh" : "Biện pháp chăm sóc"} · {row.tradition === "EASTERN" ? "Đông y" : "Tây y"} · {row.sourcesVerifiedAt ? "Đã đối chiếu nguồn" : "Chờ đối chiếu nguồn"}</p>
       <p className="text-sm">{row.summary}</p>
       <ul className="text-sm">{row.sources.map(source => <li key={source.url}><a className="underline" href={source.url} target="_blank" rel="noreferrer">{source.title}</a></li>)}</ul>
+      <p className="text-xs text-muted-foreground">RAG: {row.indexStatus?.state === "INDEXED" ? `Đã lập chỉ mục · ${row.indexStatus.model} · ${row.indexStatus.dimensions} chiều` : row.indexStatus?.state === "STALE" ? `Chỉ mục cũ · ${row.indexStatus.model} · ${row.indexStatus.dimensions} chiều` : row.indexStatus?.state === "UNVERIFIED" ? "Cần đối chiếu nguồn trước khi lập chỉ mục" : "Chưa lập chỉ mục"}{row.indexStatus?.indexedAt ? ` · ${new Date(row.indexStatus.indexedAt).toLocaleString("vi-VN")}` : ""}</p>
       <div className="flex flex-wrap gap-2">
         <button className={field} disabled={busy} onClick={() => {
           const { title, summary, kind, tradition, sources } = row;
@@ -102,6 +103,9 @@ export default function KnowledgePage() {
             void perform(() => mvpApi(`knowledge/${row._id}/verify-sources`, "PATCH", { revision: row.revision }), "Đã ghi nhận đối chiếu nguồn.");
           }
         }}>Xác nhận đã đối chiếu</button>}
+        {row.sourcesVerifiedAt && row.indexStatus?.state !== "INDEXED" && <button className={field} disabled={busy} onClick={() => {
+          void perform(() => mvpApi(`knowledge/${row._id}/index`, "POST"), "Đã lập chỉ mục cho phiên bản tri thức hiện tại.");
+        }}>{row.indexStatus?.state === "STALE" ? "Lập lại chỉ mục" : "Lập chỉ mục embedding"}</button>}
         <button className={field} disabled={busy} onClick={() => {
           if (window.confirm("Xóa mục khỏi kho tri thức?")) void perform(() => mvpApi(`knowledge/${row._id}`, "DELETE"), "Đã xóa mục.");
         }}>Xóa</button>

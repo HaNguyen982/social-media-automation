@@ -44,7 +44,11 @@ export class ContentsService {
   ) {}
 
   // 1. Tạo nội dung mới
-  async create(dto: CreateContentDto) {
+  async create(
+    dto: CreateContentDto,
+    generatedImage?: Content['generatedImage'],
+    generationMetadata?: Content['generationMetadata'],
+  ) {
     if (dto.status && dto.status !== ContentStatus.PENDING_REVIEW && dto.status !== ContentStatus.REJECTED) {
       throw new BadRequestException('Nội dung mới chỉ có thể chờ duyệt biên tập hoặc bị từ chối.');
     }
@@ -59,6 +63,8 @@ export class ContentsService {
       body: dto.body,
       sourceUrls: refs.length ? [...new Set(context.flatMap(({ sources }) => sources.map(({ url }) => url)))] : dto.sourceUrls ?? [],
       knowledgeRefs: refs.length ? refs : undefined,
+      generationMetadata,
+      generatedImage,
       status: dto.status ?? ContentStatus.PENDING_REVIEW,
       medicalReview: dto.medicalReview,
       reviewStatus: dto.reviewStatus === 'HUMAN_APPROVED' ? 'NOT_REVIEWED' : dto.reviewStatus ?? 'NOT_REVIEWED',
@@ -190,7 +196,9 @@ export class ContentsService {
       sourceUrls: content.sourceUrls ?? null,
       $and: [{ $expr: { $eq: [
         { $ifNull: ['$knowledgeRefs', []] }, { $literal: content.knowledgeRefs ?? [] },
-      ] } }],
+      ] } },
+      { $expr: { $eq: [{ $ifNull: ['$generatedImage', null] }, { $literal: content.generatedImage ?? null }] } },
+      { $expr: { $eq: [{ $ifNull: ['$generationMetadata', null] }, { $literal: content.generationMetadata ?? null }] } }],
       status: content.status,
       reviewStatus: content.reviewStatus ?? null,
       requiresHumanReview: content.requiresHumanReview ?? null,
