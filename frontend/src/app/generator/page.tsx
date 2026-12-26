@@ -1,433 +1,198 @@
 "use client";
 
-import { useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import {
-  Sparkles,
-  ArrowRight,
-  ShieldCheck,
-  Bot,
-  Workflow,
-  AlertCircle,
-  CheckCircle2,
-  Loader2,
-  RotateCcw,
-  FileText,
-  Lightbulb,
-} from "lucide-react";
+import Image from "next/image";
+import { AlertCircle, ArrowRight, CheckCircle2, FileText, Loader2, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  CardContent,
-  CardFooter,
-} from "@/components/ui/card";
-import { TriggerWF01Response } from "@/types/workflow";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { contentsService } from "@/services/contents.service";
+import type { ContentItem, GenerateArticleInput } from "@/types/content";
+import { mvpApi } from "@/lib/mvp-api";
+import { MvpApiError } from "@/lib/mvp-api";
 
-// Suggested medical topics for quick input
-const QUICK_TOPICS = [
-  {
-    topic: "Cách chăm sóc da cho người bị chàm (eczema) vào mùa lạnh",
-    title: "5 Bí quyết bảo vệ làn da nhạy cảm khi thời tiết chuyển mùa",
-  },
-  {
-    topic: "Chế độ dinh dưỡng phòng ngừa tiểu đường thai kỳ cho mẹ bầu",
-    title: "Thực đơn vàng kiểm soát đường huyết an toàn trong thai kỳ",
-  },
-  {
-    topic: "Dấu hiệu cảnh báo sớm bệnh thoái hóa khớp gối ở người trung niên",
-    title: "Nhận biết sớm cơn đau khớp gối: Đừng chủ quan khi leo cầu thang",
-  },
-  {
-    topic: "Tầm quan trọng của giấc ngủ đối với hệ miễn dịch tim mạch",
-    title: "Ngủ đủ giấc - Tấm lá chắn tự nhiên cho trái tim khỏe mạnh",
-  },
+const quickTopics = [
+  "Dinh dưỡng cân bằng cho người trưởng thành",
+  "Vận động nhẹ nhàng và sức khỏe tim mạch",
+  "Thói quen ngủ lành mạnh",
+  "Chăm sóc da nhạy cảm trong thời tiết lạnh",
 ];
+
+type KnowledgeOption = { _id: string; title: string; revision: string; sourcesVerifiedAt?: string };
+type KnowledgeMode = "rag" | "selected";
 
 export default function GeneratorPage() {
   const [topic, setTopic] = useState("");
-  const [suggestedTitle, setSuggestedTitle] = useState("");
+  const [tier, setTier] = useState<"STANDARD" | "ADVANCED">("STANDARD");
+  const [instructions, setInstructions] = useState("");
+  const [visualDescription, setVisualDescription] = useState("");
+  const [knowledgeMode, setKnowledgeMode] = useState<KnowledgeMode>("rag");
+  const [knowledge, setKnowledge] = useState<KnowledgeOption[]>([]);
+  const [knowledgeLoading, setKnowledgeLoading] = useState(true);
+  const [knowledgeError, setKnowledgeError] = useState("");
+  const [knowledgeIds, setKnowledgeIds] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<{ status?: number; message: string } | null>(
-    null
-  );
-  const [result, setResult] = useState<TriggerWF01Response | null>(null);
+  const requestLock = useRef(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<ContentItem | null>(null);
 
-  const handleApplyTopic = (item: { topic: string; title: string }) => {
-    setTopic(item.topic);
-    setSuggestedTitle(item.title);
-    setError(null);
-  };
+  useEffect(() => {
+    let active = true;
+    mvpApi<KnowledgeOption[]>("knowledge")
+      .then(rows => { if (active) setKnowledge(rows.filter(row => Boolean(row.sourcesVerifiedAt))); })
+      .catch(reason => { if (active) setKnowledgeError(reason instanceof Error ? reason.message : "Không tải được kho tri thức."); })
+      .finally(() => { if (active) setKnowledgeLoading(false); });
+    return () => { active = false; };
+  }, []);
 
-  const handleReset = () => {
-    setTopic("");
-    setSuggestedTitle("");
-    setError(null);
-    setResult(null);
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    const trimmedTopic = topic.trim();
-    if (!trimmedTopic) {
-      setError({
-        message: "Vui lòng nhập chủ đề bài viết trước khi tiếp tục.",
-      });
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (requestLock.current) return;
+    const cleanTopic = topic.trim();
+    if (!cleanTopic) { setError("Vui lòng nhập chủ đề bài viết."); return; }
+    if (knowledgeMode === "selected" && knowledgeIds.length === 0) {
+      setError("Hãy chọn ít nhất một mục đã đối chiếu nguồn, hoặc chuyển sang RAG tự động.");
       return;
     }
-
-    if (trimmedTopic.length > 150) {
-      setError({
-        message: "Chủ đề không được vượt quá 150 ký tự.",
-      });
-      return;
-    }
-
-    if (suggestedTitle.trim().length > 200) {
-      setError({
-        message: "Tiêu đề gợi ý không được vượt quá 200 ký tự.",
-      });
-      return;
-    }
-
+    const input: GenerateArticleInput = {
+      topic: cleanTopic,
+      tier,
+      ...(instructions.trim() ? { instructions: instructions.trim() } : {}),
+      ...(visualDescription.trim() ? { visualDescription: visualDescription.trim() } : {}),
+      ...(knowledgeMode === "selected" ? { knowledgeIds } : {}),
+    };
+    requestLock.current = true;
     setIsLoading(true);
-    setError(null);
+    setError("");
     setResult(null);
-
     try {
-      const res = await fetch("/api/workflows/wf01/trigger", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          topic: trimmedTopic,
-          suggestedTitle: suggestedTitle.trim() || undefined,
-        }),
-      });
-
-      const data: TriggerWF01Response = await res.json();
-
-      if (!res.ok || !data.success) {
-        let errorMsg =
-          data.message ||
-          "Không thể kích hoạt workflow WF01. Vui lòng thử lại sau.";
-
-        if (res.status === 401) {
-          errorMsg =
-            "Phiên làm việc quản trị đã hết hạn. Vui lòng đăng nhập lại tại trang /login.";
-        } else if (res.status === 403) {
-          errorMsg =
-            "Yêu cầu bị từ chối do không vượt qua kiểm tra chống CSRF hoặc thiếu quyền quản trị.";
-        } else if (res.status === 404) {
-          errorMsg =
-            "Không tìm thấy Webhook WF01 trên n8n. Vui lòng kiểm tra workflow đã được bật (Active) chưa.";
-        }
-
-        setError({
-          status: res.status,
-          message: errorMsg,
-        });
-        return;
-      }
-
-      // Success
-      setResult(data);
-    } catch {
-      setError({
-        status: 0,
-        message:
-          "Lỗi mạng: Không thể kết nối đến máy chủ Next.js hoặc gateway nội bộ.",
-      });
+      setResult(await contentsService.generateArticle(input));
+    } catch (reason) {
+      const detail = reason instanceof Error ? reason.message : "Backend không trả kết quả.";
+      const code = reason instanceof MvpApiError ? reason.code : undefined;
+      const actionable = code === "KNOWLEDGE_INDEX_MISSING" ? `Thiếu chỉ mục tri thức. ${detail}` :
+        code === "NO_RELEVANT_KNOWLEDGE" ? `Không tìm thấy tri thức đủ liên quan. ${detail}` :
+        code === "AI_PROVIDER_UNAVAILABLE" ? `Provider Gemini đang không khả dụng; upstream chưa được sửa bởi thay đổi này. ${detail}` :
+        code === "INVALID_GENERATED_OUTPUT" ? `Đầu ra tạo bài không đạt yêu cầu. ${detail}` :
+        detail === "Internal server error" ? "Backend gặp lỗi nội bộ khi tạo bài. Kiểm tra log vận hành trước khi gửi lại." : detail;
+      setError(`${actionable} Không tự gửi lại; kiểm tra Quản lý bài viết trước lần gửi tiếp theo.`);
     } finally {
+      requestLock.current = false;
       setIsLoading(false);
     }
-  };
+  }
 
-  return (
-    <div className="space-y-6 max-w-5xl mx-auto">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border/70">
-        <div>
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-sm">
-              <Sparkles className="w-4 h-4" />
-            </div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
-              Sinh Nội Dung AI (n8n WF01)
-            </h1>
-          </div>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-1.5">
-            Kích hoạt quy trình tự động hóa n8n & mô hình Ollama AI để sản xuất nội dung mạng xã hội chuẩn y khoa.
-          </p>
+  function reset() {
+    if (requestLock.current) return;
+    setTopic(""); setTier("STANDARD"); setInstructions(""); setVisualDescription("");
+    setKnowledgeMode("rag"); setKnowledgeIds([]); setError(""); setResult(null);
+  }
+
+  return <main className="mx-auto max-w-5xl space-y-6">
+    <header className="flex flex-col gap-3 border-b border-border/70 pb-4 sm:flex-row sm:items-center sm:justify-between">
+      <div>
+        <h1 className="flex items-center gap-2 text-xl font-bold sm:text-2xl"><Sparkles className="h-5 w-5 text-indigo-500" />Tạo bài viết kèm ảnh AI</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Tạo một bản nháp bài viết sức khỏe và một ảnh minh họa. Backend giữ bài ở trạng thái chờ duyệt.</p>
+      </div>
+      <Link href="/posts"><Button variant="outline" size="sm"><FileText className="mr-2 h-4 w-4" />Quản lý bài viết</Button></Link>
+    </header>
+
+    {error && <div role="alert" className="flex gap-3 rounded-lg border border-rose-500/50 bg-rose-50 p-4 text-sm text-rose-950 dark:bg-rose-950/40 dark:text-rose-100">
+      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /><div><p>{error}</p><Link className="mt-2 inline-block font-semibold underline" href="/posts">Mở Quản lý bài viết để kiểm tra</Link></div>
+    </div>}
+
+    {result && <Card className="border-emerald-500/40">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base"><CheckCircle2 className="h-5 w-5 text-emerald-600" />Đã tạo bản nháp bài viết kèm ảnh</CardTitle>
+        <CardDescription>Trạng thái: Chờ duyệt biên tập (PENDING_REVIEW). Việc đối chiếu nguồn tri thức không phải là phê duyệt y khoa.</CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(260px,0.8fr)]">
+        <div className="space-y-3">
+          <div><p className="text-xs text-muted-foreground">Tiêu đề</p><h2 className="text-lg font-semibold">{result.title}</h2></div>
+          <div><p className="text-xs text-muted-foreground">Chủ đề</p><p className="text-sm">{result.topic}</p></div>
+          <div><p className="mb-1 text-xs text-muted-foreground">Nội dung</p><div className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-lg border bg-muted/20 p-3 text-sm">{result.body}</div></div>
+          {result.generationMetadata?.text && <p className="text-xs text-muted-foreground">Văn bản: {result.generationMetadata.text.provider} · {result.generationMetadata.text.model} · {result.generationMetadata.text.tier}</p>}
+          {result.generationMetadata?.image && <p className="text-xs text-muted-foreground">Ảnh: {result.generationMetadata.image.provider} · {result.generationMetadata.image.model}</p>}
+          <GroundingList result={result} />
         </div>
+        <ArticleImage content={result} large />
+      </CardContent>
+      <CardFooter className="flex flex-wrap justify-between gap-2 border-t">
+        <p className="text-xs text-muted-foreground">Chưa có phê duyệt biên tập hoặc xác minh y khoa tự động.</p>
+        <Link href="/posts"><Button size="sm">Mở bài trong Quản lý bài viết<ArrowRight className="ml-2 h-4 w-4" /></Button></Link>
+      </CardFooter>
+    </Card>}
 
-        <Link href="/posts">
-          <Button variant="outline" size="sm" className="text-xs gap-1.5 self-start">
-            <FileText className="w-3.5 h-3.5" />
-            <span>Quản lý bài viết</span>
+    <Card>
+      <form onSubmit={submit}>
+        <CardHeader><CardTitle className="text-base">Thông tin tạo bài</CardTitle><CardDescription>Yêu cầu có thể mất một lúc khi Backend gọi mô hình văn bản và tạo ảnh. Đóng trang không hủy tác vụ phía Backend.</CardDescription></CardHeader>
+        <CardContent className="space-y-5">
+          <div className="space-y-2">
+            <label htmlFor="article-topic" className="text-sm font-medium">Chủ đề bài viết <span className="text-destructive">*</span></label>
+            <input id="article-topic" required maxLength={100} value={topic} onChange={event => setTopic(event.target.value)} disabled={isLoading}
+              className="w-full rounded-md border bg-background px-3 py-2 text-sm" placeholder="Ví dụ: Thói quen vận động an toàn cho người trưởng thành" />
+            <div className="flex flex-wrap gap-2">{quickTopics.map(item => <button type="button" key={item} disabled={isLoading} onClick={() => setTopic(item)} className="rounded-full border px-3 py-1 text-xs hover:bg-muted disabled:opacity-50">{item}</button>)}</div>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-2"><label htmlFor="article-tier" className="text-sm font-medium">Mô hình văn bản</label>
+              <select id="article-tier" value={tier} onChange={event => setTier(event.target.value as "STANDARD" | "ADVANCED")} disabled={isLoading} className="w-full rounded-md border bg-background px-3 py-2 text-sm">
+                <option value="STANDARD">Standard (mặc định)</option><option value="ADVANCED">Advanced</option>
+              </select>
+              <p className="text-xs text-muted-foreground">Advanced có thể bị giới hạn hoặc hết thời gian chờ. Hệ thống không tự chuyển sang Standard.</p>
+            </div>
+            <fieldset disabled={isLoading} className="space-y-2"><legend className="text-sm font-medium">Nguồn tri thức</legend>
+              <label className="flex items-start gap-2 text-sm"><input type="radio" checked={knowledgeMode === "rag"} onChange={() => setKnowledgeMode("rag")} />RAG tự động theo chủ đề</label>
+              <label className="flex items-start gap-2 text-sm"><input type="radio" checked={knowledgeMode === "selected"} onChange={() => setKnowledgeMode("selected")} />Chọn mục đã đối chiếu nguồn</label>
+              {knowledgeMode === "selected" && <div className="max-h-40 space-y-2 overflow-y-auto rounded-md border p-2">
+                {knowledgeLoading && <p className="text-xs text-muted-foreground">Đang tải tri thức…</p>}
+                {knowledgeError && <p className="text-xs text-rose-700 dark:text-rose-200">Không tải được tri thức: {knowledgeError}</p>}
+                {!knowledgeLoading && !knowledgeError && knowledge.length === 0 && <p className="text-xs text-muted-foreground">Chưa có mục nào đã đối chiếu nguồn.</p>}
+                {knowledge.map(row => <label key={row._id} className="flex items-start gap-2 text-xs">
+                  <input type="checkbox" checked={knowledgeIds.includes(row._id)} disabled={knowledgeIds.length >= 3 && !knowledgeIds.includes(row._id)}
+                    onChange={event => setKnowledgeIds(ids => event.target.checked ? [...ids, row._id] : ids.filter(id => id !== row._id))} />{row.title}
+                </label>)}
+              </div>}
+              <p className="text-xs text-muted-foreground">Đối chiếu nguồn xác nhận mục tri thức đã được rà soát; không đồng nghĩa với xác minh y khoa cho bài viết.</p>
+            </fieldset>
+          </div>
+          <div className="space-y-2"><label htmlFor="article-instructions" className="text-sm font-medium">Hướng dẫn thêm (tùy chọn)</label>
+            <textarea id="article-instructions" maxLength={2000} rows={4} value={instructions} onChange={event => setInstructions(event.target.value)} disabled={isLoading} className="w-full rounded-md border bg-background px-3 py-2 text-sm" placeholder="Đối tượng độc giả, giọng văn hoặc cấu trúc mong muốn" />
+            <p className="text-right text-xs text-muted-foreground">{instructions.length}/2000</p>
+          </div>
+          <div className="space-y-2"><label htmlFor="article-visual" className="text-sm font-medium">Mô tả hình ảnh (tùy chọn)</label>
+            <textarea id="article-visual" maxLength={300} rows={3} value={visualDescription} onChange={event => setVisualDescription(event.target.value)} disabled={isLoading} className="w-full rounded-md border bg-background px-3 py-2 text-sm" placeholder="Bối cảnh hoặc chi tiết hình ảnh mong muốn" />
+            <p className="text-right text-xs text-muted-foreground">{visualDescription.length}/300</p>
+          </div>
+        </CardContent>
+        <CardFooter className="flex justify-end gap-2 border-t">
+          <Button type="button" variant="outline" onClick={reset} disabled={isLoading}>Đặt lại</Button>
+          <Button type="submit" disabled={isLoading || !topic.trim() || (knowledgeMode === "selected" && knowledgeIds.length === 0)}>
+            {isLoading ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Đang tạo bài và ảnh…</> : <><Sparkles className="mr-2 h-4 w-4" />Tạo bài viết kèm ảnh</>}
           </Button>
-        </Link>
-      </div>
+        </CardFooter>
+      </form>
+    </Card>
+  </main>;
+}
 
-      {/* Architecture Overview Banner */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 p-3.5 rounded-xl border border-border/80 bg-muted/30 text-xs">
-        <div className="flex items-start gap-2.5">
-          <Bot className="w-4 h-4 text-blue-500 shrink-0 mt-0.5" />
-          <div>
-            <p className="font-semibold text-foreground">1. Ollama AI (qwen2.5:7b)</p>
-            <p className="text-muted-foreground text-[11px] mt-0.5 leading-relaxed">
-              Tạo bài đăng Facebook hấp dẫn với tiêu đề, thân bài và hashtag chuyên môn.
-            </p>
-          </div>
-        </div>
+function ArticleImage({ content, large = false }: { content: ContentItem; large?: boolean }) {
+  const [failed, setFailed] = useState(false);
+  if (!content.generatedImage) return <div className="flex min-h-24 items-center justify-center rounded-md border bg-muted/20 px-3 text-xs text-muted-foreground">Bài cũ chưa có ảnh AI.</div>;
+  if (failed) return <div role="status" className="flex min-h-24 items-center justify-center rounded-md border border-amber-500/30 bg-amber-500/5 px-3 text-center text-xs text-muted-foreground">Không tải được ảnh. Làm mới hoặc mở lại bài viết.</div>;
+  const naturalWidth = Number.isFinite(content.generatedImage.width) && content.generatedImage.width > 0 ? content.generatedImage.width : 1;
+  const naturalHeight = Number.isFinite(content.generatedImage.height) && content.generatedImage.height > 0 ? content.generatedImage.height : 1;
+  const width = large ? Math.min(960, naturalWidth) : 80;
+  const height = large ? Math.max(1, Math.round(width * naturalHeight / naturalWidth)) : 64;
+  return <Image src={`/api/articles/${encodeURIComponent(content._id)}/image`} alt={`Ảnh minh họa: ${content.title}`}
+    width={width} height={height} unoptimized onError={() => setFailed(true)}
+    className={`w-full rounded-lg border object-cover ${large ? "max-h-[520px]" : "h-16 w-20"}`} />;
+}
 
-        <div className="flex items-start gap-2.5">
-          <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-          <div>
-            <p className="font-semibold text-foreground">2. Bộ Lọc Y Khoa Kép</p>
-            <p className="text-muted-foreground text-[11px] mt-0.5 leading-relaxed">
-              Tự động thẩm định tính chính xác, cảnh báo chống chỉ định và chuẩn ngôn từ.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-start gap-2.5">
-          <Workflow className="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
-          <div>
-            <p className="font-semibold text-foreground">3. Lưu Trữ Bất Đồng Bộ</p>
-            <p className="text-muted-foreground text-[11px] mt-0.5 leading-relaxed">
-              n8n WF01 lưu bản nháp vào MongoDB với trạng thái CHỜ DUYỆT (PENDING_REVIEW).
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Success Notification Card */}
-      {result && (
-        <Card className="border-emerald-500/40 bg-emerald-500/5 dark:bg-emerald-950/20 shadow-sm animate-in fade-in slide-in-from-top-2 duration-200">
-          <CardHeader className="pb-3">
-            <div className="flex items-center gap-2">
-              <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-              <CardTitle className="text-base font-semibold text-emerald-800 dark:text-emerald-300">
-                {result.message}
-              </CardTitle>
-              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 ml-auto border border-emerald-500/30">
-                Webhook 200 OK
-              </span>
-            </div>
-            <CardDescription className="text-xs text-muted-foreground mt-1 leading-relaxed">
-              {result.details}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2 text-xs">
-            <div className="p-3 rounded-lg bg-card border border-border/80 space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-muted-foreground">Chủ đề đã gửi:</span>
-                <span className="font-semibold text-foreground text-right">{result.topic}</span>
-              </div>
-              {result.suggestedTitle && (
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">Tiêu đề gợi ý:</span>
-                  <span className="font-medium text-foreground text-right">{result.suggestedTitle}</span>
-                </div>
-              )}
-              <div className="flex items-center justify-between text-[11px] pt-1 border-t border-border/50 text-muted-foreground">
-                <span>Trạng thái workflow:</span>
-                <span className="text-amber-600 dark:text-amber-400 font-medium">
-                  Đang xử lý trong n8n (bất đồng bộ)
-                </span>
-              </div>
-            </div>
-          </CardContent>
-          <CardFooter className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-emerald-500/20">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleReset}
-              className="text-xs gap-1.5 text-muted-foreground hover:text-foreground"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Tạo thêm bài viết khác</span>
-            </Button>
-            <Link href="/posts">
-              <Button
-                size="sm"
-                className="text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm"
-              >
-                <span>Đến trang Quản lý bài viết để kiểm tra</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Button>
-            </Link>
-          </CardFooter>
-        </Card>
-      )}
-
-      {/* Error Alert */}
-      {error && (
-        <div className="p-3.5 rounded-xl border border-destructive/40 bg-destructive/10 text-xs text-destructive flex items-start gap-3 animate-in fade-in">
-          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-          <div className="flex-1 space-y-1">
-            <p className="font-semibold">Kích hoạt workflow không thành công</p>
-            <p className="text-destructive/90 leading-relaxed">{error.message}</p>
-            {error.status === 401 && (
-              <div className="pt-1">
-                <Link
-                  href="/login?from=/generator"
-                  className="font-semibold underline hover:no-underline"
-                >
-                  Bấm vào đây để đăng nhập lại
-                </Link>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Generator Form */}
-      <Card className="border-border shadow-sm">
-        <form onSubmit={handleSubmit}>
-          <CardHeader>
-            <CardTitle className="text-base font-semibold flex items-center gap-2">
-              <Lightbulb className="w-4 h-4 text-amber-500" />
-              Thông tin tạo bài viết
-            </CardTitle>
-            <CardDescription className="text-xs text-muted-foreground">
-              Nhập chủ đề y tế hoặc chọn từ danh sách gợi ý. n8n WF01 sẽ chuyển thông tin đến node <code className="px-1 py-0.5 rounded bg-muted font-mono text-[11px]">Prepare Topic</code>.
-            </CardDescription>
-          </CardHeader>
-
-          <CardContent className="space-y-4">
-            {/* Quick Topic Chips */}
-            <div className="space-y-1.5">
-              <span className="text-[11px] font-medium text-muted-foreground block">
-                Gợi ý chủ đề nhanh:
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {QUICK_TOPICS.map((item, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    disabled={isLoading}
-                    onClick={() => handleApplyTopic(item)}
-                    className="text-left text-xs px-2.5 py-1.5 rounded-lg border border-border bg-muted/40 hover:bg-muted text-foreground transition-colors disabled:opacity-50"
-                  >
-                    {item.topic}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Topic Input */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label
-                  htmlFor="generator-topic"
-                  className="text-xs font-semibold text-foreground flex items-center gap-1"
-                >
-                  <span>Chủ đề bài viết</span>
-                  <span className="text-rose-500">*</span>
-                </label>
-                <span
-                  className={`text-[11px] font-mono ${
-                    topic.length > 150 ? "text-rose-500 font-bold" : "text-muted-foreground"
-                  }`}
-                >
-                  {topic.length}/150
-                </span>
-              </div>
-              <input
-                id="generator-topic"
-                type="text"
-                value={topic}
-                onChange={(e) => setTopic(e.target.value)}
-                maxLength={150}
-                disabled={isLoading}
-                placeholder="Ví dụ: Chế độ ăn giảm acid uric cho người bị gout cấp..."
-                className="w-full h-10 px-3.5 rounded-lg bg-background border border-input text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent transition-all disabled:opacity-60"
-              />
-              <p className="text-[11px] text-muted-foreground">
-                Bắt buộc. Tối đa 150 ký tự. Được truyền trực tiếp vào node Prepare Topic trong n8n.
-              </p>
-            </div>
-
-            {/* Suggested Title Input */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label
-                  htmlFor="generator-suggested-title"
-                  className="text-xs font-semibold text-foreground flex items-center gap-1"
-                >
-                  <span>Tiêu đề gợi ý (Tùy chọn)</span>
-                </label>
-                <span
-                  className={`text-[11px] font-mono ${
-                    suggestedTitle.length > 200
-                      ? "text-rose-500 font-bold"
-                      : "text-muted-foreground"
-                  }`}
-                >
-                  {suggestedTitle.length}/200
-                </span>
-              </div>
-              <input
-                id="generator-suggested-title"
-                type="text"
-                value={suggestedTitle}
-                onChange={(e) => setSuggestedTitle(e.target.value)}
-                maxLength={200}
-                disabled={isLoading}
-                placeholder="Ví dụ: 7 Thực phẩm cần tránh để không bùng phát cơn đau gout..."
-                className="w-full h-10 px-3.5 rounded-lg bg-background border border-input text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent transition-all disabled:opacity-60"
-              />
-              <p className="text-[11px] text-muted-foreground">
-                Tùy chọn. Tối đa 200 ký tự. Định hướng tiêu đề cho mô hình Ollama AI.
-              </p>
-            </div>
-          </CardContent>
-
-          <CardFooter className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-border/60">
-            <div className="text-[11px] text-muted-foreground flex items-center gap-1.5 self-start sm:self-center">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block animate-pulse" />
-              <span>Yêu cầu được bảo vệ bằng chữ ký HMAC & chống CSRF</span>
-            </div>
-
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={handleReset}
-                disabled={isLoading || (!topic && !suggestedTitle)}
-                className="text-xs w-full sm:w-auto"
-              >
-                Đặt lại
-              </Button>
-
-              <Button
-                type="submit"
-                disabled={isLoading || !topic.trim()}
-                className="text-xs font-medium w-full sm:w-auto bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 hover:from-blue-700 hover:via-indigo-700 hover:to-violet-700 text-white shadow-sm gap-2"
-              >
-                {isLoading ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Đang gửi yêu cầu...</span>
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>Tạo bài bằng AI</span>
-                  </>
-                )}
-              </Button>
-            </div>
-          </CardFooter>
-        </form>
-      </Card>
-    </div>
-  );
+function GroundingList({ result }: { result: ContentItem }) {
+  const grounding = result.generationMetadata?.grounding ?? [];
+  const sources = grounding.flatMap(row => row.sourceUrls);
+  if (sources.length === 0) return <p className="text-xs text-muted-foreground">Backend không trả danh sách nguồn grounding cho bài này.</p>;
+  return <section className="space-y-1 text-xs"><h3 className="font-medium">Nguồn tri thức đã dùng</h3><ul className="list-inside list-disc space-y-1">{sources.map((url, index) => <li key={`${url}-${index}`}><a href={url} target="_blank" rel="noreferrer" className="break-all underline">{url}</a></li>)}</ul>
+    {grounding.some(row => row.similarity !== undefined) && <p className="text-muted-foreground">Điểm tương đồng RAG chỉ là tín hiệu truy xuất, không phải xác nhận y khoa.</p>}
+  </section>;
 }

@@ -9,6 +9,7 @@ import {
 
 import { PublishingLogsService } from './publishing-logs.service';
 import { PublishingLogsController } from './publishing-logs.controller';
+import { InternalApiKeyGuard } from '../auth/internal-api-key.guard';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { PublishingLogsController } from './publishing-logs.controller';
     ]),
   ],
   controllers: [PublishingLogsController],
-  providers: [PublishingLogsService],
+  providers: [PublishingLogsService, InternalApiKeyGuard],
+  exports: [PublishingLogsService],
 })
 export class PublishingLogsModule {}

@@ -15,7 +15,12 @@ import {
  * Strips any trailing slash or duplicate /api segment
  */
 export function getBackendBaseUrl(): string {
+  const internalUrl =
+    typeof window === "undefined"
+      ? process.env.INTERNAL_BACKEND_URL?.trim().replace(/\/+$/, "")
+      : undefined;
   let base =
+    internalUrl ||
     process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "") ||
     "http://localhost:3000";
 
@@ -100,11 +105,12 @@ async function request<T>(
   }
 
   if (!response.ok) {
-    let errorData: unknown;
+    const body = await response.text();
+    let errorData: unknown = body;
     try {
-      errorData = await response.json();
+      errorData = JSON.parse(body);
     } catch {
-      errorData = await response.text();
+      // Keep the original text for non-JSON error responses.
     }
     throw new ApiError(response.status, response.statusText, errorData, url);
   }

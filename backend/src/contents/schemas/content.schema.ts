@@ -37,6 +37,46 @@ export class MedicalReview {
 export const MedicalReviewSchema =
   SchemaFactory.createForClass(MedicalReview);
 
+@Schema({ _id: false })
+export class GenerationMetadata {
+  @Prop({ type: { provider: String, model: String, tier: String, usage: { promptTokens: Number, completionTokens: Number, totalTokens: Number } }, _id: false })
+  text!: { provider: string; model: string; tier: string; usage?: { promptTokens?: number; completionTokens?: number; totalTokens?: number } };
+  @Prop({ type: { provider: String, model: String, mimeType: String, generatedAt: Date }, _id: false })
+  image!: { provider: string; model: string; mimeType: string; generatedAt: Date };
+  @Prop({ type: [{ _id: false, id: String, revision: String, sourceUrls: [String], similarity: Number }], default: undefined })
+  grounding?: Array<{ id: string; revision: string; sourceUrls: string[]; similarity?: number }>;
+}
+export const GenerationMetadataSchema = SchemaFactory.createForClass(GenerationMetadata);
+
+export enum MedicalVerificationDecision {
+  APPROVED = 'APPROVED',
+  REJECTED = 'REJECTED',
+}
+
+@Schema({ _id: false })
+export class MedicalVerification {
+  @Prop({ type: String, enum: MedicalVerificationDecision, required: true })
+  decision!: MedicalVerificationDecision;
+
+  @Prop({ required: true })
+  reviewerId!: string;
+
+  @Prop({ required: true })
+  verifiedAt!: Date;
+
+  @Prop({ required: true })
+  notes!: string;
+
+  @Prop({ type: [String], required: true })
+  references!: string[];
+
+  @Prop({ required: true })
+  revision!: string;
+}
+
+const MedicalVerificationSchema =
+  SchemaFactory.createForClass(MedicalVerification);
+
 export enum ReconciliationStatus {
   NOT_REQUIRED = 'NOT_REQUIRED',
   PENDING = 'PENDING',
@@ -58,6 +98,15 @@ export class Content {
   @Prop({ type: [String], default: [] })
   sourceUrls!: string[];
 
+  @Prop({ type: [{ _id: false, id: String, revision: String }], default: undefined })
+  knowledgeRefs?: { id: string; revision: string }[];
+
+  @Prop({ type: GenerationMetadataSchema, default: undefined })
+  generationMetadata?: GenerationMetadata;
+
+  @Prop({ type: { storageKey: String, mimeType: String, byteSize: Number, width: Number, height: Number, sha256: String, provider: String, model: String, generatedAt: Date }, default: undefined, _id: false })
+  generatedImage?: { storageKey: string; mimeType: string; byteSize: number; width: number; height: number; sha256: string; provider: string; model: string; generatedAt: Date };
+
   @Prop({
     type: String,
     enum: ContentStatus,
@@ -70,6 +119,9 @@ export class Content {
     default: undefined,
   })
   medicalReview?: MedicalReview;
+
+  @Prop({ type: [MedicalVerificationSchema], default: undefined })
+  medicalVerifications?: MedicalVerification[];
 
   @Prop({ type: String, default: 'NOT_REVIEWED' })
   reviewStatus!: string;
@@ -89,6 +141,9 @@ export class Content {
   // ID bài đăng do Buffer trả về
   @Prop({ type: String, default: '' })
   bufferPostId!: string;
+
+  @Prop({ type: String, default: undefined })
+  publishingAttemptId?: string;
 
   @Prop({
     type: String,

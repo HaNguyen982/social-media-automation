@@ -15,11 +15,12 @@ import {
   Info,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { adminReturnPath } from "@/lib/redirect-path";
 
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const from = searchParams.get("from") || "/posts";
+  const from = adminReturnPath(searchParams.get("from"));
 
   const [secret, setSecret] = useState("");
   const [showPassword, setShowPassword] = useState(false);

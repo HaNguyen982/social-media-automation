@@ -1,0 +1,103 @@
+name: social-media-muse-poc-test
+
+services:
+  mongodb:
+    image: mongo:7.0
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MUSE_TEST_MONGO_ROOT_USERNAME:?Generate isolated test values first}
+      MONGO_INITDB_ROOT_PASSWORD: ${MUSE_TEST_MONGO_ROOT_PASSWORD:?Generate isolated test values first}
+    volumes:
+      - muse_poc_test_mongo_data:/data/db
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet --host 127.0.0.1 --authenticationDatabase admin
+          --username "$${MONGO_INITDB_ROOT_USERNAME}"
+          --password "$${MONGO_INITDB_ROOT_PASSWORD}"
+          --eval 'quit(db.runCommand({ping: 1}).ok ? 0 : 1)'
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    networks: [muse_poc_test]
+
+  backend:
+    image: social-media-muse-poc-test-backend:phase-b
+    build:
+      context: ../backend
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3000"
+      INTERNAL_API_KEY: ${MUSE_TEST_INTERNAL_API_KEY:?Generate isolated test values first}
+      MONGODB_URI: mongodb://${MUSE_TEST_MONGO_ROOT_USERNAME}:${MUSE_TEST_MONGO_ROOT_PASSWORD}@mongodb:27017/social_media_muse_poc?authSource=admin
+      MUSE_POC_ENABLED: "true"
+      MUSE_AGENT_TOKEN_SHA256: ${MUSE_AGENT_TOKEN_SHA256:?Generate isolated test values first}
+      MEDIA_ROOT: /app/var/media
+    volumes:
+      - muse_poc_test_media_data:/app/var/media
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    networks: [muse_poc_test]
+
+  n8n:
+    image: n8nio/n8n:2.46.7
+    profiles: [workflow]
+    environment:
+      N8N_ENCRYPTION_KEY: ${MUSE_TEST_N8N_ENCRYPTION_KEY:?Generate isolated test values first}
+      N8N_HOST: 0.0.0.0
+      N8N_PORT: "5678"
+      N8N_PROTOCOL: http
+      N8N_SECURE_COOKIE: "false"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_TEMPLATES_ENABLED: "false"
+      GENERIC_TIMEZONE: Asia/Ho_Chi_Minh
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "127.0.0.1:${MUSE_TEST_N8N_HOST_PORT:-15679}:5678"
+    volumes:
+      - muse_poc_test_n8n_data:/home/node/.n8n
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks: [muse_poc_test, muse_poc_access]
+
+  muse-gateway:
+    image: node:24-alpine
+    profiles: [external]
+    user: node
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    environment:
+      MUSE_GATEWAY_PORT: "13001"
+      MUSE_POC_BACKEND_URL: http://backend:3000
+    command: ["node", "/app/muse-poc-gateway.mjs"]
+    volumes:
+      - ../scripts/muse-poc-gateway.mjs:/app/muse-poc-gateway.mjs:ro
+    ports:
+      - "127.0.0.1:${MUSE_TEST_GATEWAY_HOST_PORT:-13002}:13001"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks: [muse_poc_test, muse_poc_access]
+
+volumes:
+  muse_poc_test_mongo_data:
+  muse_poc_test_media_data:
+  muse_poc_test_n8n_data:
+
+networks:
+  muse_poc_test:
+    internal: true
+  muse_poc_access:
+    driver: bridge
+    internal: false

@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
       user: {
         name: "Quản trị viên Hệ thống",
         role: "ADMIN",
-        title: "Chuyên viên Kiểm định / Quản trị",
+        title: "Quản trị nội dung",
       },
     });
   }

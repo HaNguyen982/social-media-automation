@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { validateAdminAuth, verifyCsrfOrigin } from "@/lib/admin-auth";
-import { TriggerWF03PublishResponse } from "@/types/content";
+import { serverRequest, ServerApiError } from "@/lib/server-api-client";
+import type { ContentItem, TriggerWF03PublishResponse } from "@/types/content";
 
 export const dynamic = "force-dynamic";
 
@@ -123,7 +124,39 @@ export async function POST(
     );
   }
 
-  const contentId = contentIdRaw.trim();
+  const contentId = contentIdRaw.trim().toLowerCase();
+  const contentRevision = payload.contentRevision;
+  if (typeof contentRevision !== "string" || !/^[a-f0-9]{64}$/.test(contentRevision)) {
+    return NextResponse.json(
+      { success: false, error: "INVALID_REVISION", message: "Thiếu phiên bản bài viết hợp lệ. Vui lòng tải lại." },
+      { status: 400 },
+    );
+  }
+
+  try {
+    const content = await serverRequest<ContentItem>(`/contents/${contentId}`);
+    if (content.publishingEligibility?.eligible !== true) {
+      return NextResponse.json({
+        success: false,
+        error: content.publishingEligibility?.code ?? "ELIGIBILITY_UNAVAILABLE",
+        message: content.publishingEligibility?.message ?? "Backend chưa cung cấp điều kiện xuất bản.",
+      }, { status: 409 });
+    }
+    if (content.contentRevision !== contentRevision) {
+      return NextResponse.json({
+        success: false,
+        error: "REVISION_CHANGED",
+        message: "Nội dung đã thay đổi. Vui lòng tải lại trước khi xuất bản.",
+      }, { status: 409 });
+    }
+  } catch (error: unknown) {
+    const missing = error instanceof ServerApiError && error.status === 404;
+    return NextResponse.json({
+      success: false,
+      error: missing ? "CONTENT_NOT_FOUND" : "ELIGIBILITY_UNAVAILABLE",
+      message: missing ? "Không tìm thấy bài viết." : "Không thể kiểm tra điều kiện xuất bản từ Backend.",
+    }, { status: missing ? 404 : 503 });
+  }
 
   // 5. Verify N8N_WEBHOOK_SECRET is configured on server
   const webhookSecret = process.env.N8N_WEBHOOK_SECRET?.trim();
@@ -146,6 +179,7 @@ export async function POST(
   // 7. Prepare outgoing request payload for n8n WF03 Webhook
   const outgoingPayload = {
     contentId,
+    contentRevision,
   };
 
   // 8. Execute server-to-server fetch to n8n webhook with 15s timeout
@@ -163,6 +197,7 @@ export async function POST(
       },
       body: JSON.stringify(outgoingPayload),
       cache: "no-store",
+      redirect: "error",
       signal: abortController.signal,
     });
   } catch (err: unknown) {
@@ -245,9 +280,9 @@ export async function POST(
   return NextResponse.json(
     {
       success: true,
-      message: "Đã gửi yêu cầu xuất bản bài viết",
+      message: "Workflow đã tiếp nhận yêu cầu.",
       details:
-        "Workflow WF03 đã tiếp nhận yêu cầu xuất bản cho bài viết. Quy trình sẽ thực hiện khóa bài nguyên tử (claim-publishing), gửi qua Buffer và cập nhật trạng thái khi hoàn tất. Vui lòng theo dõi trạng thái bài viết trên danh sách.",
+        "Theo dõi trạng thái bài trên danh sách. Chế độ mô phỏng chỉ ghi nhật ký.",
       contentId,
     },
     { status: 200 }

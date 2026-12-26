@@ -1,11 +1,17 @@
 **/.env
 **/.env.*
+!infrastructure/.env.example
+!infrastructure/muse-poc-test.env.example
+infrastructure/muse-poc-test-agent-token.secret
 **/node_modules/
 **/.next/
 **/dist/
 **/build/
 **/coverage/
 **/backups/
+backend/var/media/
+*.archive.gz
+*.sqlite*
 *.log
 *.pem
 *.key

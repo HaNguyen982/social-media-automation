@@ -1,0 +1,32 @@
+{
+  "name": "WF04 - Schedule Tick",
+  "active": false,
+  "settings": { "timezone": "Asia/Ho_Chi_Minh", "executionOrder": "v1" },
+  "nodes": [
+    {
+      "id": "dde36a3d-9c0f-4033-9421-dc0c6de41530",
+      "name": "Every minute",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0],
+      "parameters": { "rule": { "interval": [{ "field": "minutes", "minutesInterval": 1 }] } }
+    },
+    {
+      "id": "92535f22-ac8a-47a2-bd11-b11cb9f7aa83",
+      "name": "Process due schedules",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [240, 0],
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend:3000/api/schedules/run-due",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Every minute": { "main": [[{ "node": "Process due schedules", "type": "main", "index": 0 }]] }
+  }
+}

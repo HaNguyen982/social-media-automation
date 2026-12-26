@@ -7,8 +7,11 @@ import {
   Param,
   Body,
   Query,
+  Req,
   UseGuards,
+  Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
 
 import { ContentsService } from './contents.service';
 
@@ -19,15 +22,34 @@ import {
   ReviewContentDto,
   PublishContentDto,
   MarkReconciliationDto,
+  ContentRevisionDto,
+  VerifyMedicalContentDto,
 } from './dto/create-content.dto';
 
 import { InternalApiKeyGuard } from '../auth/internal-api-key.guard';
+import { MedicalReviewerGuard } from '../auth/medical-reviewer.guard';
+import type { MedicalReviewerRequest } from '../auth/medical-reviewer.guard';
+import { ArticleGenerationService } from './article-generation.service';
+import { GenerateArticleDto } from './dto/generate-article.dto';
 
 @Controller('api/contents')
 export class ContentsController {
   constructor(
     private readonly contentsService: ContentsService,
+    private readonly articleGeneration: ArticleGenerationService,
   ) { }
+
+  @UseGuards(InternalApiKeyGuard)
+  @Post('generate-article')
+  generateArticle(@Body() dto: GenerateArticleDto) { return this.articleGeneration.generate(dto); }
+
+  @UseGuards(InternalApiKeyGuard)
+  @Get(':id/image')
+  async image(@Param('id') id: string, @Res() response: Response) {
+    const artifact = await this.articleGeneration.imageArtifact(id);
+    response.set({ 'Content-Type': artifact.mimeType, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+    response.end(artifact.buffer);
+  }
 
   @UseGuards(InternalApiKeyGuard)
   @Post()
@@ -65,8 +87,24 @@ export class ContentsController {
 
   @UseGuards(InternalApiKeyGuard)
   @Patch(':id/claim-publishing')
-  claimForPublishing(@Param('id') id: string) {
-    return this.contentsService.claimForPublishing(id);
+  claimForPublishing(@Param('id') id: string, @Body() dto: ContentRevisionDto) {
+    return this.contentsService.claimForPublishing(id, dto.contentRevision);
+  }
+
+  @UseGuards(InternalApiKeyGuard, MedicalReviewerGuard)
+  @Post('medical-reviewer/session')
+  medicalReviewerSession(@Req() request: MedicalReviewerRequest) {
+    return { reviewerId: request.medicalReviewerId };
+  }
+
+  @UseGuards(InternalApiKeyGuard, MedicalReviewerGuard)
+  @Patch(':id/medical-verification')
+  verifyMedicalContent(
+    @Param('id') id: string,
+    @Body() dto: VerifyMedicalContentDto,
+    @Req() request: MedicalReviewerRequest,
+  ) {
+    return this.contentsService.verifyMedicalContent(id, dto, request.medicalReviewerId);
   }
 
   @UseGuards(InternalApiKeyGuard)

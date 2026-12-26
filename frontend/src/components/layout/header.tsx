@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ThemeToggle } from "./theme-toggle";
 import { apiClient } from "@/lib/api-client";
 import { useAuth } from "@/lib/use-auth";
@@ -22,6 +23,7 @@ interface HeaderProps {
 }
 
 export function Header({ onMenuToggle }: HeaderProps) {
+  const router = useRouter();
   const [apiOnline, setApiOnline] = useState<boolean | null>(null);
   const { isAuthenticated, isLoading: authLoading, logout } = useAuth();
 
@@ -69,11 +71,7 @@ export function Header({ onMenuToggle }: HeaderProps) {
         {/* API Backend Health Indicator */}
         <div
           className="flex items-center gap-2 px-2.5 py-1 rounded-full text-xs border border-border bg-muted/40 font-medium"
-          title={
-            apiOnline === true
-              ? "Kết nối thành công với NestJS API (localhost:3000)"
-              : "Đang sử dụng dữ liệu mẫu hoặc API đang ngoại tuyến"
-          }
+          title="Kiểm tra Backend qua /api/backend/health"
         >
           <Server className="w-3.5 h-3.5 text-muted-foreground" />
           <span className="hidden md:inline text-muted-foreground">API:</span>
@@ -90,7 +88,7 @@ export function Header({ onMenuToggle }: HeaderProps) {
           ) : (
             <span className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400 font-semibold">
               <span className="w-2 h-2 rounded-full bg-amber-500" />
-              Dữ liệu mẫu
+              Không kết nối
             </span>
           )}
         </div>
@@ -99,9 +97,7 @@ export function Header({ onMenuToggle }: HeaderProps) {
         <Button
           size="sm"
           className="hidden md:inline-flex items-center gap-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm hover:from-blue-700 hover:to-indigo-700"
-          onClick={() => {
-            window.location.href = "/generator";
-          }}
+          onClick={() => router.push("/generator")}
         >
           <Sparkles className="w-3.5 h-3.5" />
           <span>Sinh bài mới</span>

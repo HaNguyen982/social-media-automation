@@ -9,6 +9,9 @@ export class PublishingLog {
   @Prop({ required: true, index: true })
   contentId: string;
 
+  @Prop({ type: String })
+  mediaId?: string;
+
   @Prop({
     required: true,
     enum: ['SIMULATED', 'SUCCESS', 'FAILED'],

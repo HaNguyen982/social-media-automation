@@ -30,14 +30,80 @@ export interface MedicalReview {
   explanation: string;
 }
 
+export interface PublishingEligibility {
+  eligible: boolean;
+  code: string;
+  message: string;
+}
+
+export interface GeneratedImageMetadata {
+  storageKey: string;
+  mimeType: "image/jpeg" | "image/png";
+  byteSize: number;
+  width: number;
+  height: number;
+  sha256: string;
+  provider: string;
+  model: string;
+  generatedAt: string;
+}
+
+export interface GenerationGroundingReference {
+  id: string;
+  revision: string;
+  sourceUrls: string[];
+  similarity?: number;
+}
+
+export interface ContentGenerationMetadata {
+  text?: {
+    provider: string;
+    model: string;
+    tier: "STANDARD" | "ADVANCED";
+    usage?: { promptTokens?: number; completionTokens?: number; totalTokens?: number };
+  };
+  image?: {
+    provider: string;
+    model: string;
+    mimeType: "image/jpeg" | "image/png";
+    generatedAt?: string;
+  };
+  grounding?: GenerationGroundingReference[];
+}
+
+export interface GenerateArticleInput {
+  topic: string;
+  tier?: "STANDARD" | "ADVANCED";
+  instructions?: string;
+  knowledgeIds?: string[];
+  visualDescription?: string;
+}
+
+export interface MedicalVerificationInput {
+  contentRevision: string;
+  decision: "APPROVED" | "REJECTED";
+  notes: string;
+  references: string[];
+}
+
 export interface ContentItem {
   _id: string;
   title: string;
   topic: string;
   body: string;
   sourceUrls: string[];
+  generatedImage?: GeneratedImageMetadata;
+  generationMetadata?: ContentGenerationMetadata;
+  imageUrl?: string;
   status: ContentStatus;
   medicalReview?: MedicalReview;
+  contentRevision?: string;
+  medicalVerification?: {
+    decision: MedicalVerificationInput["decision"];
+    verifiedAt: string;
+    revision: string;
+  };
+  publishingEligibility?: PublishingEligibility;
   reviewStatus: string;
   requiresHumanReview: boolean;
   reviewMessage?: string;

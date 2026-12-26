@@ -93,6 +93,8 @@ $ npx @nestjs/observe link
 
 It installs `@nestjs/observe`, wires it into `AppModule` and `main.ts`, and writes the app key and secret into `.env`, which every `nest start` script (`start`, `start:dev`, `start:debug`) then loads. In production, set `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment instead.
 
+Gemini text generation reads `GEMINI_API_KEY` from the environment. Non-secret overrides are `GEMINI_STANDARD_MODEL` (default `gemini-3.5-flash-lite`), `GEMINI_ADVANCED_MODEL` (default `gemini-3.8-flash`) and `GEMINI_TIMEOUT_MS` (default `30000`). Secret values belong in a secret manager or local environment file, not this README.
+
 Or do it by hand:
 
 ```bash
@@ -130,3 +132,22 @@ Nest is an MIT-licensed open source project. It can grow thanks to the sponsors 
 ## License
 
 Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+# Retrieval MVP (S2.3)
+
+Knowledge records can be explicitly indexed with `POST /api/knowledge/:id/index` after their sources have been verified. Retrieval is available at `POST /api/knowledge/retrieve` with `{ "query": "...", "topK": 3 }`; `topK` is optional and capped at 3. Both endpoints use the existing internal API key guard.
+
+Gemini embeddings use `GEMINI_API_KEY`, `GEMINI_EMBEDDING_MODEL` (default `gemini-embedding-2`) and `GEMINI_EMBEDDING_TIMEOUT_MS` (default `30000`). Runtime acceptance confirmed 3072 dimensions and `RAG_SIMILARITY_THRESHOLD=0.75`. Retrieval considers at most 100 eligible records in ascending MongoDB `_id` order and returns `corpusLimit.applied` when more eligible records exist. Runtime retrieval acceptance covered only two indexed entries; see the root `TEST_PLAN.md` for scores and limitations.
+
+## FLUX image generation (S2.4)
+
+The exported `IMAGE_GENERATION_PROVIDER` uses Cloudflare Workers AI with `@cf/black-forest-labs/flux-1-schnell`. Configure `CLOUDFLARE_ACCOUNT_ID=<account-id>` and `CLOUDFLARE_API_TOKEN=<set-in-secret-manager>`. Optional overrides are `CLOUDFLARE_IMAGE_MODEL=<model-id>` (default `@cf/black-forest-labs/flux-1-schnell`) and `CLOUDFLARE_IMAGE_TIMEOUT_MS=<milliseconds>` (default `120000`). The provider sends only `{ "prompt": "..." }`, makes no automatic retries, and persists nothing itself. It accepts Cloudflare's JSON `result.image` base64 response and binary PNG/JPEG responses, validates signatures and structure, caps payloads at 10 MiB and dimensions at 16 megapixels. Structural validation does not perform full image decoding.
+
+## Article with generated image (S2.5)
+
+`POST /api/contents/generate-article` is protected by the internal API key guard (`x-api-key`). Request JSON is `{ "topic": "...", "tier": "STANDARD|ADVANCED", "instructions": "...", "knowledgeIds": ["<MongoId>"], "visualDescription": "..." }`; `topic` is required, the other fields are optional, and `knowledgeIds` is limited to three verified records. Without IDs it uses verified semantic retrieval with `topK=3` and the configured `RAG_SIMILARITY_THRESHOLD`. If verified grounding is unavailable, generation stops before contacting Gemini or FLUX. After Gemini returns validated article fields, exactly one FLUX image is generated. The result is one `PENDING_REVIEW` article with `requiresHumanReview: true`; no editorial or medical approval is created. Content creation rechecks selected knowledge revisions and source verification.
+
+Successful JSON response includes the normal content response fields, `contentRevision`, `publishingEligibility`, and `imageUrl` (for example `/api/contents/<id>/image`). `generatedImage` contains only relative `storageKey`, MIME type, byte size, width/height, SHA-256, provider/model and generation timestamp. `generationMetadata` contains text provider/model/tier/available usage, image provider/model/MIME/timestamp, and grounding IDs/revisions/source URLs plus RAG similarity when available. Buffers/base64 are never stored in MongoDB.
+
+`GET /api/contents/:id/image` requires the same `x-api-key`. It verifies a relative server-generated storage key, regular-file/no-symlink conditions, byte size and SHA-256 before returning bytes with the stored JPEG/PNG Content-Type, `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`. Image writes use a unique key, a mode-0600 temporary file and atomic same-directory link; the `articles` directory is mode 0700. A definitive pre-write or Mongo validation/duplicate rejection removes the file. An ambiguous database outcome retains it, so an orphan artifact may require later reconciliation.
+
+Runtime acceptance: Standard (`gemini-3.5-flash-lite`) article generation and Cloudflare FLUX.1 Schnell image generation passed. Advanced (`gemini-3.8-flash`) is BLOCKED after an earlier HTTP 503 and latest runtime timeout; upstream cause is unconfirmed, and there is no automatic retry or fallback. The successful article preceded the final threshold adjustment, so it is not evidence of end-to-end generation at 0.75. WF04 was imported but not activated for testing; no real publishing occurred. The accepted article remains `PENDING_REVIEW`, with medical status unverified.

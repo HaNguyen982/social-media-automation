@@ -39,7 +39,8 @@ export function useAuth() {
   }, []);
 
   useEffect(() => {
-    checkAuth();
+    const timer = window.setTimeout(() => void checkAuth(), 0);
+    return () => window.clearTimeout(timer);
   }, [checkAuth]);
 
   const logout = async () => {

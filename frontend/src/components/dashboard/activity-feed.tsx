@@ -1,5 +1,4 @@
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { ActivitySummaryItem } from "@/types/dashboard";
 import { formatRelativeTime } from "@/lib/utils";
 import {
@@ -11,7 +10,7 @@ import {
   Clock,
 } from "lucide-react";
 
-export function ActivityFeed({ activities }: { activities: ActivitySummaryItem[] }) {
+export function ActivityFeed({ activities, unavailable }: { activities: ActivitySummaryItem[]; unavailable: boolean }) {
   const getIcon = (type: string, status: string) => {
     switch (type) {
       case "generate":
@@ -35,21 +34,17 @@ export function ActivityFeed({ activities }: { activities: ActivitySummaryItem[]
         <div className="flex items-center justify-between">
           <CardTitle className="text-base font-semibold flex items-center gap-2">
             <Clock className="w-4 h-4 text-primary" />
-            Nhật Ký Sự Kiện Thời Gian Thực
+            Nhật ký xuất bản gần đây
           </CardTitle>
-          <Badge
-            variant="outline"
-            className="text-[10px] font-normal border-slate-300 dark:border-slate-700 text-muted-foreground bg-muted/30"
-          >
-            Dữ liệu mô phỏng
-          </Badge>
         </div>
         <CardDescription className="text-xs text-muted-foreground mt-1">
-          Các thao tác sinh bài của n8n, thẩm định y khoa & phát hành
+          Kết quả theo từng chế độ ghi trong Backend.
         </CardDescription>
       </CardHeader>
 
       <CardContent className="pt-1">
+        {unavailable && <p className="text-sm text-muted-foreground">Không đọc được nhật ký.</p>}
+        {!unavailable && !activities.length && <p className="text-sm text-muted-foreground">Chưa có sự kiện xuất bản.</p>}
         <div className="relative pl-6 space-y-4 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-[1.5px] before:bg-border">
           {activities.map((act) => (
             <div key={act.id} className="relative group">

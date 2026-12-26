@@ -31,10 +31,11 @@ export function ThemeProvider({
   const [theme, setTheme] = useState<Theme>(defaultTheme);
 
   useEffect(() => {
-    const saved = localStorage.getItem(storageKey) as Theme | null;
-    if (saved) {
-      setTheme(saved);
-    }
+    const frame = window.requestAnimationFrame(() => {
+      const saved = localStorage.getItem(storageKey);
+      if (saved === "dark" || saved === "light" || saved === "system") setTheme(saved);
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, [storageKey]);
 
   useEffect(() => {

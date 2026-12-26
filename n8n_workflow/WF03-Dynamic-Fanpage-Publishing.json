@@ -4,7 +4,7 @@
   "id": "sb3fWNQ16evIvHbv",
   "name": "WF03 - Dynamic Fanpage Publishing",
   "description": null,
-  "active": true,
+  "active": false,
   "isArchived": false,
   "nodes": [
     {
@@ -27,7 +27,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const items = $input.all();\nif (!items || items.length === 0) {\n  return [{\n    json: {\n      isValid: false,\n      error: 'EMPTY_PAYLOAD',\n      message: 'Không nhận được dữ liệu payload trong yêu cầu.',\n      contentId: null\n    }\n  }];\n}\n\nconst raw = items[0].json;\nconst body = raw.body || raw;\nconst contentIdRaw = body.contentId;\nconst MONGO_ID_REGEX = /^[0-9a-fA-F]{24}$/;\n\nif (!contentIdRaw || typeof contentIdRaw !== 'string' || !MONGO_ID_REGEX.test(contentIdRaw.trim())) {\n  return [{\n    json: {\n      isValid: false,\n      error: 'INVALID_CONTENT_ID',\n      message: 'ID bài viết không hợp lệ hoặc thiếu (yêu cầu định dạng MongoDB ObjectId 24 ký tự hex).',\n      contentId: contentIdRaw || null\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    isValid: true,\n    contentId: contentIdRaw.trim(),\n    receivedAt: new Date().toISOString()\n  }\n}];\n"
+        "jsCode": "const raw = $input.first()?.json ?? {};\nconst body = raw.body ?? raw;\nconst contentId = typeof body.contentId === 'string' ? body.contentId.trim().toLowerCase() : '';\nconst contentRevision = body.contentRevision;\n\nif (!/^[a-f0-9]{24}$/.test(contentId) ||\n    typeof contentRevision !== 'string' || !/^[a-f0-9]{64}$/.test(contentRevision)) {\n  return [{ json: {\n    isValid: false,\n    error: 'INVALID_CONTENT_REVISION',\n    message: 'Cần ID và phiên bản bài viết hợp lệ.'\n  } }];\n}\nreturn [{ json: { isValid: true, contentId, contentRevision } }];\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -113,13 +113,13 @@
             {
               "id": "prep-api-base-url",
               "name": "apiBaseUrl",
-              "value": "http://host.docker.internal:3000/api",
+              "value": "http://backend:3000/api",
               "type": "string"
             },
             {
               "id": "prep-pub-mode",
               "name": "publishingMode",
-              "value": "LIVE",
+              "value": "SIMULATION",
               "type": "string"
             },
             {
@@ -132,6 +132,18 @@
               "id": "prep-requested-at",
               "name": "requestedAt",
               "value": "={{ $now.toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "prep-content-revision",
+              "name": "contentRevision",
+              "value": "={{ $json.contentRevision }}",
+              "type": "string"
+            },
+            {
+              "id": "prep-buffer-channel-id",
+              "name": "bufferChannelId",
+              "value": "PHASE03_CONFIGURE_BUFFER_CHANNEL_ID",
               "type": "string"
             }
           ]
@@ -165,7 +177,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const items = $input.all();\nif (!items || items.length === 0 || items[0].json.error) {\n  throw new Error('Không thể tải thông tin bài viết từ NestJS backend.');\n}\n\nconst content = items[0].json;\nconst expectedContentId = $('Prepare Publishing Request').first().json.contentId;\nconst publishingMode = $('Prepare Publishing Request').first().json.publishingMode || 'SIMULATION';\n\nif (!content || !content._id || content._id !== expectedContentId) {\n  throw new Error(`Content ID mismatch. Expected: ${expectedContentId}, received: ${content?._id}`);\n}\n\nif (content.status !== 'APPROVED') {\n  throw new Error(`Content ${content._id} is not APPROVED (current: ${content.status}).`);\n}\n\nif (content.reviewStatus && content.reviewStatus !== 'HUMAN_APPROVED') {\n  throw new Error(`Content ${content._id} has not been approved by human reviewer.`);\n}\n\nif (content.requiresHumanReview === true) {\n  throw new Error(`Content ${content._id} still requires human review.`);\n}\n\nif (content.medicalReview?.decision && content.medicalReview.decision !== 'APPROVED') {\n  throw new Error(`Content ${content._id} did not pass medical review.`);\n}\n\nif (content.facebookPostId || content.publishedAt) {\n  throw new Error(`Content ${content._id} has already been published to Facebook.`);\n}\n\nif (content.reconciliationStatus === 'NEEDS_MANUAL_REVIEW') {\n  throw new Error(`Content ${content._id} is marked NEEDS_MANUAL_REVIEW. Check Buffer/Facebook before publishing.`);\n}\n\nif (typeof content.title !== 'string' || content.title.trim().length === 0) {\n  throw new Error(`Content ${content._id} has empty title.`);\n}\n\nif (typeof content.body !== 'string' || content.body.trim().length === 0) {\n  throw new Error(`Content ${content._id} has empty body.`);\n}\n\nreturn [{\n  json: {\n    ...content,\n    isValid: true,\n    validationMessage: `Dynamic content ${content._id} validated successfully`,\n    publishingMode: publishingMode\n  }\n}];\n"
+        "jsCode": "const content = $input.first()?.json;\nconst request = $('Prepare Publishing Request').first().json;\nif (!content || content._id !== request.contentId) {\n  throw new Error('Không thể tải đúng bài viết từ Backend.');\n}\nif (content.publishingEligibility?.eligible !== true) {\n  throw new Error(content.publishingEligibility?.message ?? 'Backend chưa cung cấp điều kiện xuất bản.');\n}\nif (content.contentRevision !== request.contentRevision) {\n  throw new Error('Nội dung đã thay đổi kể từ lúc yêu cầu xuất bản.');\n}\nif (!['LIVE', 'SIMULATION'].includes(request.publishingMode)) {\n  throw new Error('Chế độ xuất bản không hợp lệ.');\n}\nif (request.publishingMode === 'LIVE' &&\n    (!request.bufferChannelId?.trim() || request.bufferChannelId === 'PHASE03_CONFIGURE_BUFFER_CHANNEL_ID')) {\n  throw new Error('Cần cấu hình kênh Buffer đã được phép trước khi đăng thật.');\n}\nreturn [{ json: { ...content, publishingMode: request.publishingMode } }];\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -258,7 +270,10 @@
         "url": "={{ $('Prepare Publishing Request').first().json.apiBaseUrl + '/contents/' + $('Prepare Facebook Post').first().json.contentId + '/claim-publishing' }}",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
-        "options": {}
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { contentRevision: $('Prepare Publishing Request').first().json.contentRevision } }}"
       },
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -267,7 +282,8 @@
         32
       ],
       "id": "9e117f17-a38a-4731-a77e-be50db637d5d",
-      "name": "Claim Content for Publishing"
+      "name": "Claim Content for Publishing",
+      "retryOnFail": false
     },
     {
       "parameters": {
@@ -277,7 +293,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "=\n{{\n  JSON.stringify({\n    query: `mutation {\n      createPost(input: {\n        channelId: \"6af5ae0462b70b94b0071815\",\n        text: ${JSON.stringify($('Prepare Facebook Post').first().json.postMessage)},\n        assets: [],\n        metadata: { facebook: { type: post } },\n        mode: shareNow,\n        schedulingType: automatic,\n        needsApproval: false\n      }) {\n        __typename\n        ... on PostActionSuccess {\n          post {\n            id\n            status\n            text\n            sentAt\n            externalLink\n          }\n        }\n        ... on InvalidInputError {\n          message\n        }\n      }\n    }`\n  })\n}}\n",
+        "jsonBody": "=\n{{\n  JSON.stringify({\n    query: `mutation {\n      createPost(input: {\n        channelId: ${JSON.stringify($('Prepare Publishing Request').first().json.bufferChannelId)},\n        text: ${JSON.stringify([$json.title, $json.body].join('\\n\\n'))},\n        assets: [],\n        metadata: { facebook: { type: post } },\n        mode: shareNow,\n        schedulingType: automatic,\n        needsApproval: false\n      }) {\n        __typename\n        ... on PostActionSuccess {\n          post {\n            id\n            status\n            text\n            sentAt\n            externalLink\n          }\n        }\n        ... on InvalidInputError {\n          message\n        }\n      }\n    }`\n  })\n}}\n",
         "options": {}
       },
       "type": "n8n-nodes-base.httpRequest",
@@ -288,7 +304,8 @@
       ],
       "id": "c2769398-410e-4932-afd9-7a19af7d54d7",
       "name": "Publish via Buffer",
-      "onError": "continueErrorOutput"
+      "onError": "continueErrorOutput",
+      "retryOnFail": false
     },
     {
       "parameters": {
@@ -302,7 +319,7 @@
           "conditions": [
             {
               "id": "e8c6e570-59d1-4378-a590-845f8a544192",
-              "leftValue": "={{ $json.data.createPost.__typename }}",
+              "leftValue": "={{ ($json.data?.createPost?.__typename ?? '') }}",
               "rightValue": "PostActionSuccess",
               "operator": {
                 "type": "string",
@@ -312,7 +329,7 @@
             },
             {
               "id": "5dda92a1-1ab4-4643-b2cf-ff8ce82e498d",
-              "leftValue": "={{ $json.data.createPost.post.status }}",
+              "leftValue": "={{ ($json.data?.createPost?.post?.status ?? '') }}",
               "rightValue": "sent",
               "operator": {
                 "type": "string",
@@ -336,7 +353,7 @@
     },
     {
       "parameters": {
-        "jsCode": "\nconst response = $input.first().json;\nconst result = response.data?.createPost;\nconst originalContent = $('Prepare Facebook Post').first().json;\n\nif (!originalContent.contentId) {\n  throw new Error('Missing original contentId.');\n}\n\nif (\n  result?.__typename !== 'PostActionSuccess' ||\n  result?.post?.status !== 'sent'\n) {\n  throw new Error('Buffer has not confirmed the post as sent.');\n}\n\nconst post = result.post;\n\nif (!post.id || !post.sentAt || !post.externalLink) {\n  throw new Error('Missing Buffer post information.');\n}\n\n// Không dùng new URL() vì n8n báo URL is not defined.\nconst link = post.externalLink.trim();\n\nconst match = link.match(\n  /^https:\\/\\/(?:www\\.|m\\.)?facebook\\.com\\/(\\d+_\\d+)\\/?(?:\\?.*)?$/\n);\n\nif (!match) {\n  throw new Error(\n    'Cannot verify Facebook Post ID from Buffer URL. Manual reconciliation required.'\n  );\n}\n\nreturn [{\n  json: {\n    contentId: originalContent.contentId,\n    bufferPostId: post.id,\n    facebookPostId: match[1],\n    facebookPostUrl: link,\n    publishingMode: 'LIVE',\n    publishingStatus: 'SENT',\n    publishedAt: post.sentAt,\n    postMessage: originalContent.postMessage\n  }\n}];\n"
+        "jsCode": "\nconst response = $input.first().json;\nconst result = response.data?.createPost;\nconst claimedContent = $('Claim Content for Publishing').first().json;\n\nif (!claimedContent._id || !claimedContent.publishingAttemptId) {\n  throw new Error('Missing original contentId.');\n}\n\nif (\n  result?.__typename !== 'PostActionSuccess' ||\n  result?.post?.status !== 'sent'\n) {\n  throw new Error('Buffer has not confirmed the post as sent.');\n}\n\nconst post = result.post;\n\nif (!post.id || !post.sentAt || !post.externalLink) {\n  throw new Error('Missing Buffer post information.');\n}\n\n// Không dùng new URL() vì n8n báo URL is not defined.\nconst link = post.externalLink.trim();\n\nconst match = link.match(\n  /^https:\\/\\/(?:www\\.|m\\.)?facebook\\.com\\/(\\d+_\\d+)\\/?(?:\\?.*)?$/\n);\n\nif (!match) {\n  throw new Error(\n    'Cannot verify Facebook Post ID from Buffer URL. Manual reconciliation required.'\n  );\n}\n\nreturn [{\n  json: {\n    contentId: claimedContent._id,\n    publishingAttemptId: claimedContent.publishingAttemptId,\n    bufferPostId: post.id,\n    facebookPostId: match[1],\n    facebookPostUrl: link,\n    publishingMode: 'LIVE',\n    publishingStatus: 'SENT',\n    publishedAt: post.sentAt\n  }\n}];\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -356,7 +373,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "=\n{{ JSON.stringify({\n  facebookPostId: $json.facebookPostId,\n  bufferPostId: $json.bufferPostId,\n  facebookPostUrl: $json.facebookPostUrl\n}) }}\n",
+        "jsonBody": "=\n{{ JSON.stringify({\n  publishingAttemptId: $json.publishingAttemptId,\n  facebookPostId: $json.facebookPostId,\n  bufferPostId: $json.bufferPostId,\n  facebookPostUrl: $json.facebookPostUrl\n}) }}\n",
         "options": {}
       },
       "type": "n8n-nodes-base.httpRequest",
@@ -377,7 +394,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({\n  reconciliationNote: 'Publishing result requires manual reconciliation. Buffer may have sent the post. Verify Buffer and Facebook before retrying.'\n}) }}",
+        "jsonBody": "={{ (() => {\n  const claim = $('Claim Content for Publishing').first().json;\n  let bufferPostId;\n  try {\n    bufferPostId = $('Publish via Buffer').first()?.json?.data?.createPost?.post?.id;\n  } catch {\n    // The provider returned no usable response.\n  }\n  return {\n    publishingAttemptId: claim.publishingAttemptId,\n    ...(typeof bufferPostId === 'string' && bufferPostId ? { bufferPostId } : {}),\n    reconciliationNote: 'Cần đối soát kết quả Buffer và Facebook trước khi xử lý tiếp.'\n  };\n})() }}",
         "options": {}
       },
       "type": "n8n-nodes-base.httpRequest",
@@ -401,7 +418,8 @@
         -96
       ],
       "id": "9b125135-70a5-45e4-bce5-2cc7825e657e",
-      "name": "Verify Content Status After Publish Error"
+      "name": "Verify Content Status After Publish Error",
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
@@ -414,13 +432,13 @@
           },
           "conditions": [
             {
-              "id": "4fe62f67-1c02-4641-b2c1-a0d05667233a",
-              "leftValue": "={{ $json.status }} (Expression)",
-              "rightValue": "PUBLISHED",
+              "id": "phase03-exact-publish-confirmation",
+              "leftValue": "={{ $json.status === 'PUBLISHED' && $json.reconciliationStatus === 'CONFIRMED' && $json._id === $('Prepare Buffer Success Data').first().json.contentId && $json.facebookPostId === $('Prepare Buffer Success Data').first().json.facebookPostId && $json.bufferPostId === $('Prepare Buffer Success Data').first().json.bufferPostId }}",
+              "rightValue": true,
               "operator": {
-                "type": "string",
-                "operation": "equals",
-                "name": "filter.operator.equals"
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
               }
             }
           ],
@@ -541,7 +559,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "http://host.docker.internal:3000/api/publishing-logs",
+        "url": "={{ $('Prepare Publishing Request').first().json.apiBaseUrl + '/publishing-logs' }}",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
@@ -609,7 +627,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "http://host.docker.internal:3000/api/publishing-logs",
+        "url": "={{ $('Prepare Publishing Request').first().json.apiBaseUrl + '/publishing-logs' }}",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
@@ -826,6 +844,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Mark Needs Manual Review",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -879,6 +904,18 @@
           }
         ]
       ]
+    },
+    "Verify Content Status After Publish Error1": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Mark Needs Manual Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
@@ -890,7 +927,7 @@
   "nodeGroups": [],
   "pinData": {},
   "versionId": "1448d4df-efeb-492c-a066-03c894155901",
-  "activeVersionId": "1448d4df-efeb-492c-a066-03c894155901",
+  "activeVersionId": null,
   "versionCounter": 25,
   "triggerCount": 1,
   "sourceWorkflowId": null,

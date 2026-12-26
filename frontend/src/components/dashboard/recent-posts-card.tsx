@@ -67,7 +67,7 @@ export function RecentPostsCard({ initialPosts }: RecentPostsCardProps) {
       setIsProcessing(id);
       const updated = await contentsService.approveContent(id, {
         reviewer: "HUMAN_REVIEWER",
-        reviewMessage: "Đạt tiêu chuẩn y khoa và sẵn sàng cho WF03 xuất bản.",
+        reviewMessage: "Đã duyệt biên tập qua dashboard.",
       });
       setPosts((prev) => prev.map((p) => (p._id === id ? updated : p)));
       if (selectedPost?._id === id) {
@@ -136,7 +136,7 @@ export function RecentPostsCard({ initialPosts }: RecentPostsCardProps) {
               <TableRow className="bg-muted/40 hover:bg-muted/40">
                 <TableHead className="text-xs font-semibold">Tiêu đề & ID bài viết</TableHead>
                 <TableHead className="text-xs font-semibold hidden md:table-cell">Chủ đề</TableHead>
-                <TableHead className="text-xs font-semibold">Thẩm định Y khoa</TableHead>
+                <TableHead className="text-xs font-semibold">Đánh giá AI</TableHead>
                 <TableHead className="text-xs font-semibold">Trạng thái</TableHead>
                 <TableHead className="text-xs font-semibold text-right pr-4">Thao tác</TableHead>
               </TableRow>
@@ -305,7 +305,7 @@ export function RecentPostsCard({ initialPosts }: RecentPostsCardProps) {
                 )}
                 <DialogTitle className="text-base sm:text-lg">
                   {confirmAction.type === "approve"
-                    ? "Xác Nhận Phê Duyệt Bài Viết Y Khoa"
+                    ? "Xác nhận duyệt biên tập"
                     : "Xác Nhận Từ Chối Bài Viết"}
                 </DialogTitle>
               </div>
@@ -320,10 +320,10 @@ export function RecentPostsCard({ initialPosts }: RecentPostsCardProps) {
                   <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                   <div className="space-y-1">
                     <p className="font-semibold">
-                      Cảnh báo điều phối tự động hóa n8n WF03:
+                      Bài vẫn cần xác minh y khoa
                     </p>
                     <p className="leading-relaxed text-amber-800 dark:text-amber-300">
-                      Khi được phê duyệt, bài viết sẽ cập nhật trạng thái <code>HUMAN_APPROVED</code> và <code>requiresHumanReview = false</code>. Kịch bản tự động hóa <strong>n8n WF03 (Automatic Fanpage Publishing)</strong> sẽ tự động nhận diện bài viết này đủ điều kiện và có thể tự động xuất bản lên Facebook Fanpage theo lịch trình.
+                      Duyệt biên tập giữ nguyên đánh giá của AI. Bài cần xác minh y khoa cho phiên bản hiện tại trước khi xuất bản.
                     </p>
                   </div>
                 </div>
@@ -416,7 +416,7 @@ export function RecentPostsCard({ initialPosts }: RecentPostsCardProps) {
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-foreground flex items-center gap-1.5">
                     <ShieldCheck className="w-4 h-4 text-emerald-500" />
-                    Thẩm định Y khoa (Ollama + Medical Engine)
+                    Đánh giá y khoa của AI
                   </span>
                   <span
                     className={`font-semibold px-2 py-0.5 rounded text-[11px] border ${
@@ -467,10 +467,10 @@ export function RecentPostsCard({ initialPosts }: RecentPostsCardProps) {
               <div className="p-3.5 rounded-lg border border-blue-500/30 bg-blue-50/50 dark:bg-blue-950/30 text-xs space-y-1.5">
                 <div className="flex items-center gap-2 font-semibold text-blue-800 dark:text-blue-300">
                   <Workflow className="w-4 h-4 text-blue-600" />
-                  <span>Sẵn sàng cho quy trình n8n WF03 (Xuất bản tự động)</span>
+                  <span>Đã duyệt biên tập</span>
                 </div>
                 <p className="text-blue-700 dark:text-blue-300 leading-relaxed">
-                  Bài viết này đã được Bác sĩ phê duyệt (<code>HUMAN_APPROVED</code>). Quy trình tự động hóa <strong>n8n WF03 (Automatic Fanpage Publishing)</strong> sẽ tự động nhận diện bài viết này theo lịch trình, thực hiện khóa bài và đăng tải lên Facebook Fanpage.
+                  {selectedPost.publishingEligibility?.message ?? "Chưa nhận được điều kiện xuất bản từ Backend."}
                 </p>
               </div>
             )}
